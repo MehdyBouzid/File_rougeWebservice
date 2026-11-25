@@ -1,5 +1,3 @@
-import { Recevoir } from '../../../src/features/recevoir/entities/recevoir.entity';
-import { Suivre } from '../../../src/features/suivre/entities/suivre.entity';
 import { createDatabaseOptions } from '../../../src/persistence/database.config';
 import { featureEntities } from '../../../src/persistence/feature-entities.generated';
 import { utcTimestampTypes } from '../../../src/persistence/utc-timestamp';
@@ -20,7 +18,7 @@ describe('Configuration PostgreSQL', () => {
       database: 'test',
       synchronize: false,
       migrationsRun: false,
-      entities: [...Object.values(featureEntities).flat(), Suivre, Recevoir],
+      entities: Object.values(featureEntities).flat(),
     });
   });
 
