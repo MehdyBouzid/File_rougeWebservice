@@ -1,228 +1,144 @@
-# Mock de l'API Veillo avec Prism
+# Mock de l’API Veillo avec Prism
 
-Ce guide explique comment installer et lancer **Prism**, le serveur de mock de Stoplight, à partir du contrat `openapi.yaml`. Prism lit le contrat et simule l'API : il valide les requêtes et renvoie des réponses construites à partir des schémas et des exemples. Le front-end et le client Bruno peuvent donc être testés avant que le back-end NestJS existe.
+Prism simule les réponses OpenAPI sans lancer NestJS. Utiliser ce mock pour préparer les échanges des clients et tester les requêtes Bruno ; il ne remplace pas les tests du backend.
 
-```powershell
-npx @stoplight/prism-cli mock openapi.yaml
-```
-
----
+Le [guide d’outillage](outillage-tp3.md) donne les commandes de génération et de lint. Ce document couvre le démarrage, les requêtes Bruno, le dépannage et les preuves de tests du mock. L’[architecture OpenAPI](../openapi/architecture-api.md) explique les fichiers sources.
 
 ## 1. Prérequis
 
-| Outil | Version | Vérification |
-|---|---|---|
-| Node.js | 22 (LTS) | `node -v` |
-| npm (fourni avec Node.js) | 10 ou plus | `npm -v` |
-| `npx` (fourni avec npm) | — | `npx -v` |
-
-### Installer Node.js (si besoin)
-
-1. Télécharger l'installeur **LTS** sur <https://nodejs.org/>.
-2. Lancer l'installeur et garder les options par défaut (npm et l'ajout au `PATH` sont cochés).
-3. **Fermer puis rouvrir** le terminal pour qu'il prenne en compte le nouveau `PATH`.
-4. Vérifier :
+- Node.js **22**, selon [backend/.nvmrc](../backend/.nvmrc), avec npm 10 ou plus et `npx`.
+- Un accès réseau au premier téléchargement des outils.
+- Le dépôt ouvert à sa racine.
 
 ```powershell
-node -v   # v22.x.x
-npm -v    # 10.x.x
+node -v
+npm -v
+npx -v
 ```
 
-Autre possibilité sous Windows : `winget install OpenJS.NodeJS.LTS`.
+Si nécessaire, installer Node.js **22** depuis <https://nodejs.org/>, puis rouvrir le terminal. Choisir cette version du projet plutôt que la dernière LTS disponible.
 
-### Windows : erreur « l'exécution de scripts est désactivée »
+## 2. Utiliser Prism
 
-Sous PowerShell, `npx` est un script `npx.ps1`. Si PowerShell le bloque (`npx.ps1 cannot be loaded because running scripts is disabled on this system`), autoriser les scripts locaux pour l'utilisateur courant :
+Avec `npx`, aucune installation globale n’est nécessaire. Le premier lancement peut demander de télécharger l’outil.
 
 ```powershell
-Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
+npx @stoplight/prism-cli --version
 ```
-
-Sinon, on peut appeler `npx.cmd` à la place de `npx`.
-
----
-
-## 2. Installation de Prism
-
-Deux options. **La première est recommandée** : aucune installation globale n'est nécessaire.
-
-### Option A — via `npx` (recommandée)
-
-Rien à installer. Au premier lancement, `npx` télécharge `@stoplight/prism-cli` dans son cache et demande une confirmation :
-
-```
-Need to install the following packages:
-@stoplight/prism-cli@5.x.x
-Ok to proceed? (y)
-```
-
-Répondre `y`. Les lancements suivants utilisent le cache et sont immédiats. Pour sauter la question : `npx --yes @stoplight/prism-cli mock openapi.yaml`.
-
-Pour vérifier la version avec cette option :
-
-```powershell
-npx @stoplight/prism-cli --version   # ex. 5.14.2
-```
-
-> ⚠️ La commande `prism --version` seule ne fonctionne **que si Prism est installé globalement** (option B). Avec `npx`, la commande `prism` n'est pas ajoutée au `PATH`, et PowerShell répond `prism : Le terme « prism » n'est pas reconnu…`.
-
-### Option B — installation globale
-
-```powershell
-npm install -g @stoplight/prism-cli
-prism --version
-```
-
-La commande devient alors simplement `prism mock openapi.yaml`.
-
----
 
 ## 3. Lancer le mock
 
-Se placer **à la racine du dépôt**, là où se trouve `openapi.yaml` :
+Depuis la racine du dépôt, utiliser le [fichier parent](../openapi/openapi.yaml). Il charge les `paths/` et composants de chaque ressource, ainsi que les définitions transversales : voir l’[architecture des contrats](../openapi/architecture-api.md).
 
 ```powershell
-npx @stoplight/prism-cli mock openapi.yaml
+npx @stoplight/prism-cli mock openapi/openapi.yaml
 ```
 
-Prism affiche la liste des routes simulées, puis l'adresse du serveur :
+Prism doit annoncer **13 opérations**, puis `http://127.0.0.1:4010`. Le terminal reste occupé ; `Ctrl+C` arrête le mock.
 
+Options utiles :
+
+- `-p 4011` : autre port. Adapter aussi `baseUrl` dans Bruno.
+- `-h 0.0.0.0` : écouter hors de la boucle locale, notamment pour Docker ; le mock peut alors être accessible depuis le réseau.
+- `-d` : générer des valeurs depuis les schémas au lieu des exemples.
+- `--errors` : produire une réponse d’erreur pour les violations de requête ou de réponse classées comme erreurs.
+
+Exemple sur un autre port :
+
+```powershell
+npx @stoplight/prism-cli mock openapi/openapi.yaml -p 4011
 ```
-[09:26:55] » [CLI] i  info      POST       http://127.0.0.1:4010/measurements
-[09:26:55] » [CLI] i  info      GET        http://127.0.0.1:4010/patients
-...
-[09:26:55] » [CLI] ►  start     Prism is listening on http://127.0.0.1:4010
-```
 
-Le mock répond sur **<http://127.0.0.1:4010>**. Le terminal reste occupé tant que Prism tourne ; chaque requête reçue y est journalisée.
-
-**Arrêter le mock :** `Ctrl + C` dans le terminal.
-
-### Options utiles
-
-| Option | Effet | Exemple |
-|---|---|---|
-| `-p`, `--port` | Change le port (défaut `4010`) | `npx @stoplight/prism-cli mock openapi.yaml -p 8080` |
-| `-h`, `--host` | Change l'interface d'écoute (défaut `127.0.0.1`) | `... -h 0.0.0.0` (accessible depuis le réseau local) |
-| `-d`, `--dynamic` | Génère des données aléatoires à partir des schémas au lieu d'utiliser les exemples | `npx @stoplight/prism-cli mock openapi.yaml -d` |
-| `--errors` | Transforme les violations de la requête en erreurs plutôt qu'en simples avertissements | `... --errors` |
-
-Le contrat est relu automatiquement : si `openapi.yaml` est modifié pendant que Prism tourne, le mock se met à jour sans redémarrage.
-
----
+Après une modification des sources, [régénérer et valider le bundle](../openapi/bundle.md#générer-et-mettre-à-jour), puis redémarrer Prism pour charger la version voulue.
 
 ## 4. Tester le mock avec Bruno
 
-Toutes les routes sont protégées par OAuth 2.0 : chaque requête doit envoyer un en-tête `Authorization: Bearer <jeton>`. Prism vérifie seulement que l'en-tête est présent, **n'importe quelle valeur convient**. Sans cet en-tête, Prism répond **401**. Dans la collection Bruno, ce jeton factice est déjà fourni par la variable `{{token}}` de l'environnement `mock`.
+`Contrat validé → Prism lancé → environnement mock → requêtes Bruno`.
 
-La collection Bruno est déjà configurée pour le mock (`bruno/environments/mock.bru`, `baseUrl = http://127.0.0.1:4010`). On peut l'exécuter de deux façons : avec **le logiciel Bruno** (interface graphique, option A) ou **en ligne de commande** (option B). Dans les deux cas, **Prism doit être lancé** dans un terminal (section 3).
+Le contrat actuel déclare Bearer/JWT, avec OAuth prévu. Prism accepte un jeton factice : il ne contrôle ni sa signature, ni les scopes, ni les droits métier. Sans l’en-tête `Authorization: Bearer …`, il répond `401`.
 
-### Les tests intégrés aux requêtes
+### Avec l’interface Bruno
 
-Chaque requête de `bruno/tp3-mock/` contient un bloc `tests { … }` : des assertions JavaScript (syntaxe Chai, `expect(...)`) que Bruno exécute automatiquement après avoir reçu la réponse.
-
-| Requête | Tests vérifiés |
-|---|---|
-| `01 GET /patients (mock)` | `statut 200` ; `réponse paginée` (le corps contient `items` et `pagination`) |
-| `02 POST /patients/{patientId}/seuils (mock)` | `statut 201` ; `en-tête Location présent` |
-| `03 POST /measurements corps invalide (mock)` | `statut 400 (corps rejeté par Prism)` ; `format problem+json` (`Content-Type` contient `application/problem+json`) |
-
-### Option A — avec le logiciel Bruno (interface graphique)
-
-#### 1. Installer Bruno
+Sous Windows, installer Bruno si nécessaire :
 
 ```powershell
 winget install Bruno.Bruno
 ```
 
-Sinon, on peut télécharger l'installeur sur <https://www.usebruno.com/downloads>. La documentation a été rédigée avec Bruno **v4.3.0** (version affichée en bas à droite de la fenêtre).
+Bruno est aussi disponible sur <https://www.usebruno.com/downloads>.
 
-#### 2. Ouvrir la collection Veillo
+1. Ouvrir la collection [bruno/](../bruno/) avec **Open Collection**.
+2. Sélectionner l’environnement **mock**, défini dans [mock.bru](../bruno/environments/mock.bru).
+3. Ouvrir une des **sept requêtes** de [tp3-mock/](../bruno/tp3-mock/), distinctes des exercices TP1.
+4. Dans **Auth**, vérifier **Bearer Token** et `{{token}}`, puis cliquer sur **Send**.
+5. Lire **Response** (JSON), **Headers** (notamment `Content-Type`, `Location`, `sl-violations`), **Timeline** (requête envoyée) et **Tests** (assertions).
 
-1. Lancer Bruno.
-2. Dans le panneau **Collections** (à gauche), cliquer sur **⋮** puis **Open Collection** (ou *Ouvrir une collection*).
-3. Sélectionner le dossier **`bruno/`** du dépôt (`C:\Users\Nahte\File_rougeWebservice\bruno`).
-4. La collection **Veillo** apparaît dans la liste. En la dépliant, on voit :
-   - le dossier **`tp3-mock`**, avec les trois requêtes du mock : `01 GET /patients (mock)`, `02 POST /patients/{patientId}/seuils (mock)` et `03 POST /measurements corps invalide (mock)` ;
-   - les requêtes des TP précédents (`01 GET avec parametre`, `02 POST avec JSON`, `03 Erreur 404`, etc.). Elles n'utilisent pas le mock.
+L’environnement fournit `baseUrl`, `patientId`, `seuilId` et `token`. Avec **No Environment**, les variables restent non résolues. Pour lancer le dossier : clic droit sur `tp3-mock` → **Run / Run Collection**.
 
-À ouvrir une seule fois : Bruno garde ensuite la collection dans son espace de travail (*My Workspace*).
+Chaque fichier contient ses assertions dans `tests { … }`. Les cas sont détaillés ci-dessous ; un test rouge peut révéler une hypothèse du test plutôt qu’un défaut du contrat.
 
-#### 3. Sélectionner l'environnement `mock`
+### Ce que couvrent les requêtes actuelles
 
-En haut à droite, dans la liste déroulante des environnements, choisir **`mock`**. Cette étape remplace `{{baseUrl}}` par `http://127.0.0.1:4010` et `{{token}}` par le jeton factice.
+- **01 — Patients :** attend `200` et les propriétés `items` et `pagination`. Cette enveloppe reste ouverte dans le contrat ; ces assertions sont une hypothèse du test.
+- **02 — Création d’un seuil :** attend `201`, `Location` et les six champs de `Threshold`, avec `actif: true`.
+- **03 — Lot invalide :** attend `400` car `patientId` manque. La note du fichier sur un UUID obligatoire et une SpO₂ limitée à 100 est obsolète : ces contraintes ne sont pas définies.
+- **04 à 07 — PATCH d’un seuil :** attendent `200` pour le corps valide, puis `400` pour un corps vide, une valeur nulle et une propriété inconnue.
 
-> Si l'environnement affiché est *No Environment*, les variables `{{baseUrl}}` et `{{token}}` restent vides et les requêtes échouent.
+**Limite actuelle :** les quatre PATCH n’envoient pas `If-Match`. Ils explorent les schémas du mock et ne valident pas le parcours conditionnel prévu, où cet en-tête est exigé et son absence donne `428`.
 
-#### 4. Envoyer une requête
+Pour comprendre un rejet Prism, lire `sl-violations`. Les exemples d’erreur sont fictifs : leur `detail` ne remplace pas le diagnostic attendu du backend. Voir les [limites du mock](#résultats-et-preuves).
 
-1. Cliquer sur une requête du dossier `tp3-mock`, par exemple **`01 GET /patients (mock)`**. L'URL affichée est `{{baseUrl}}/patients?page=0&size=10`.
-2. Onglet **Auth** (panneau de gauche) : vérifier que le type est **Bearer Token** et que le champ *Token* contient `{{token}}`. Le jeton est donc envoyé automatiquement, il n'y a rien à saisir.
-3. Cliquer sur **Send** (bouton jaune, ou `Ctrl + Entrée`).
+### En ligne de commande
 
-#### 5. Lire la réponse et les tests
-
-Le panneau de droite affiche le statut (par exemple **`200 OK`**), la durée et la taille de la réponse, avec quatre onglets :
-
-| Onglet | Contenu |
-|---|---|
-| **Response** | Corps JSON renvoyé par Prism |
-| **Headers** | En-têtes de la réponse (`content-type`, `location`, `sl-violations`…) |
-| **Timeline** | Détail de la requête réellement envoyée (URL résolue, en-tête `Authorization`…) |
-| **Tests** | Résultat des tests : vert = réussi, rouge = échoué. Le chiffre en exposant (`Tests²`) indique le nombre de tests |
-
-Dans le panneau de gauche, l'onglet **Tests** permet de lire ou de modifier le code des assertions.
-
-#### 6. Lancer tout le dossier d'un coup
-
-Clic droit (ou **⋯**) sur le dossier **`tp3-mock`** → **Run**, puis **Run Collection**. Bruno exécute les trois requêtes dans l'ordre et affiche un résumé : 3 requêtes réussies, 6 tests sur 6.
-
-### Option B — en ligne de commande
-
-Prism étant lancé dans un premier terminal, ouvrir un second terminal :
+Avec Prism lancé, ouvrir un second terminal depuis la racine :
 
 ```powershell
 cd bruno
 npx @usebruno/cli run tp3-mock --env mock
 ```
 
-Résultat obtenu :
-
-```
-tp3-mock\01-lister-patients (200 OK)
-   ✓ statut 200
-   ✓ réponse paginée
-tp3-mock\02-creer-seuil (201 Created)
-   ✓ statut 201
-   ✓ en-tête Location présent
-tp3-mock\03-lot-invalide (400 Bad Request)
-   ✓ statut 400 (corps rejeté par Prism)
-   ✓ format problem+json
-
-Status : ✓ PASS   Requests : 3 (3 Passed)   Tests : 6/6
-```
-
-Si Prism tourne sur un autre port, on peut changer l'URL sans modifier l'environnement :
+Depuis `bruno/`, remplacer l’URL pour un mock sur le port 4011 :
 
 ```powershell
 npx @usebruno/cli run tp3-mock --env mock --env-var baseUrl=http://127.0.0.1:4011
 ```
 
-Si toutes les requêtes échouent avec `connect ECONNREFUSED 127.0.0.1:4010`, c'est que Prism n'est pas lancé, ou qu'il écoute sur un autre port.
-
-Voir `docs/outillage-tp3.md` pour le détail des requêtes et des résultats attendus.
-
----
-
 ## 5. Dépannage
 
-| Symptôme | Cause probable | Solution |
-|---|---|---|
-| `'npx' n'est pas reconnu…` | Node.js absent ou `PATH` pas à jour | Installer Node.js, puis rouvrir le terminal |
-| `npx.ps1 cannot be loaded…` | Politique d'exécution PowerShell | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, ou utiliser `npx.cmd` |
-| `ENOENT … openapi.yaml` / fichier introuvable | Commande lancée depuis le mauvais dossier | Se placer à la racine du dépôt (`cd C:\Users\Nahte\File_rougeWebservice`) |
-| `EADDRINUSE: address already in use 127.0.0.1:4010` | Un autre Prism (ou une autre appli) utilise déjà le port | Fermer l'autre instance, ou lancer avec `-p 4011` |
-| Toutes les requêtes renvoient **401** | Jeton absent : environnement `mock` non sélectionné ou onglet **Auth** vide | Sélectionner l'environnement `mock` en haut à droite de Bruno ; vérifier *Auth* → *Bearer Token* = `{{token}}` |
-| Réponse **400/422** inattendue | La requête ne respecte pas le contrat | Lire l'en-tête `sl-violations` (onglet **Headers** de la réponse dans Bruno) et le journal de Prism |
-| Erreur de parsing au démarrage | `openapi.yaml` invalide | Lancer `npx @stoplight/spectral-cli lint openapi.yaml` pour localiser l'erreur |
-| Téléchargement bloqué / proxy | Réseau d'entreprise ou d'école | Configurer `npm config set proxy …`, ou installer Prism globalement depuis un autre réseau |
+- **`npx` introuvable :** vérifier Node.js 22 et le `PATH`, puis rouvrir le terminal.
+- **PowerShell bloque `npx.ps1` :** utiliser `npx.cmd` à la place de `npx`.
+- **`ENOENT` / contrat introuvable :** partir de la racine et utiliser `openapi/openapi.yaml`.
+- **`EADDRINUSE` :** choisir un autre port avec `-p` et adapter `baseUrl`.
+- **`ECONNREFUSED` :** Prism est arrêté ou l’URL/port de Bruno est incorrect.
+- **`401` :** vérifier l’environnement `mock` et l’en-tête Bearer.
+- **`400/422` inattendu :** lire `sl-violations` et les logs. Le contrat Veillo prévoit `400` pour ses validations ; le comportement d’un outil ne redéfinit pas ces codes.
+- **Erreur de parsing :** suivre les [commandes de génération](../openapi/bundle.md#générer-et-mettre-à-jour) puis les [diagnostics Spectral](../openapi/spectral.md#comprendre-et-corriger-un-résultat).
+- **Téléchargement bloqué :** vérifier le proxy npm et les règles réseau du poste.
+
+## Résultats et preuves
+
+Les résultats ci-dessous proviennent d’essais déjà consignés, non rejoués pour ce nettoyage. Ils portent sur Prism, pas sur la persistance, les transactions, le consentement ou la sécurité du backend.
+
+- **Prism :** 77 échanges identiques avant et après le découpage par ressource : succès, erreurs forcées et création de seuil invalide.
+- **Schemathesis 4.33.4 :** 13 opérations et 159 cas réussis sur chacune des deux entrées, parent et bundle. Phases `examples,coverage`, mode positif, options `--max-examples 1 --max-time 40 --seed 20261125` et [trois exclusions propres au mock](../openapi/schemathesis/schemathesis.md#premier-essai-avec-prism). Le fuzzing et les tests à état n’ont pas été exécutés.
+- **Bruno :** contrôle ciblé des seuils consigné avec 5 requêtes et 11 assertions réussies. Ce résultat précède les schémas actuels des relevés et alertes ; il ne valide pas la collection complète actuelle.
+
+**Captures du TP3 — 3 requêtes et 6 assertions réussies :**
+
+- [Liste des patients](images/capture_bruno1.png).
+- [Création d’un seuil](images/capture_bruno2.png).
+- [Lot invalide](images/capture_bruno3.png).
+
+Ces preuves ne définissent pas le contrat actuel : elles montrent `id` au lieu de `seuilId`, une enveloppe Patients non validée et un ancien message sur la SpO₂.
+
+Les [vérifications statiques](outillage-tp3.md#vérifications-consignées) complètent ces essais. Aucun de ces résultats ne garantit la conformité de toutes les évolutions suivantes du contrat.
+
+### Écarts HTTP observés
+
+Avec Prism 5.14.2 :
+
+- JSON mal formé : `400 application/json`, au lieu du format d’erreur cible.
+- Méthode non définie : `405` sans `Allow`.
+- Média de requête non prévu : `400`.
+
+Ces limites du mock ne changent pas la [politique HTTP](api-review.md) attendue de NestJS. Le [guide Schemathesis](../openapi/schemathesis/schemathesis.md#limites-observées-sur-prism) précise leurs conséquences sur les tests.

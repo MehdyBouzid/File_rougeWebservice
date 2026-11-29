@@ -27,9 +27,13 @@ Ses remarques nous permettent de confronter notre raisonnement. Elles ne prouven
 
 ## Documentation
 
-L’IA nous aide à rédiger et à structurer le [README](README.md), [docs/design.md](docs/design.md) et [docs/http.md](docs/http.md).
+L’IA nous aide à rédiger et à structurer le [README](README.md), la [conception](docs/design.md), les [exercices HTTP](docs/http.md) et l’[architecture des contrats](openapi/architecture-api.md).
 
 Nous l’utilisons pour reformuler les informations que nous avons déjà, mieux les organiser et améliorer la clarté et la cohérence des documents.
+
+Codex a participé aux relectures, au nettoyage rédactionnel et à l’organisation documentaire. Il a réorganisé les sources OpenAPI selon l’architecture validée, déplacé les guides par ressource puis renommé ceux-ci en `<ressource>-contract.md`. Les références et liens ont été actualisés.
+
+La comparaison du contrat assemblé et les validations des outils sont distinguées des tests du backend métier. Les déclarations d’assistance, décisions ouvertes et preuves utiles sont conservées ; une reformulation ne vaut ni validation métier ni preuve de test.
 
 ## Développement
 
@@ -50,6 +54,22 @@ L’IA a été utilisée pour préparer la structure technique du backend NestJS
 Elle a également aidé à automatiser certaines configurations et à ajouter des commentaires pédagogiques pour faciliter la compréhension du code.
 
 **La conception des fonctionnalités, la logique métier et leur implémentation restent à la charge des développeurs.**
+
+### Migrations et vérifications techniques
+
+Codex a aidé à traduire le MPD fourni en SQL dans les migrations Patients, Seuils et Consentements, sans générer les Entities métier. Il a exécuté la migration Seuils seule, puis vérifié la table et son historique dans PostgreSQL ; Consentements est restée bloquée par l’absence de Soignant lors de ce contrôle.
+
+Cette assistance technique ne remplace pas la relecture du SQL ni les tests métier. Les vérifications et résultats doivent être distingués des fonctionnalités simplement préparées.
+
+### Validation contractuelle des réponses
+
+Codex a branché `express-openapi-validator` sur le bundle OpenAPI, avec la configuration native validée par Mehdy. La validation des requêtes et de la sécurité reste désactivée ; les DTO, le ValidationPipe, les filtres et les règles métier sont conservés. Des tests HTTP techniques vérifient le comportement du branchement sans implémenter les fonctionnalités de l’équipe.
+
+Le premier essai a exécuté 16 tests ciblés et la suite existante, puis vérifié le branchement dans un conteneur temporaire sans accès PostgreSQL. Ces contrôles ne garantissent ni les headers sortants, ni l’ordre des contrôles métier, ni les autorisations.
+
+### Organisation des tests
+
+Codex a centralisé les tests dans `backend/test/`, adapté les imports, les configurations et les commandes, puis actualisé les liens documentaires. Les assertions et les règles métier sont conservées ; le contrôle PostgreSQL reste séparé des suites standards.
 
 ## Vérification et responsabilité
 

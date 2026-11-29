@@ -2,7 +2,7 @@
 
 ## 1. Objectif
 
-Explorer les échanges HTTP avec curl et des API externes : paramètres, JSON, statuts et négociation de contenu. Ces exercices ne constituent pas une intégration métier de Veillo.
+Exercices du TP1 avec curl et deux API externes : httpbin et HAPI FHIR. Ils explorent HTTP ; ils ne font pas partie de l’API métier Veillo.
 
 ## 2. Requêtes réalisées
 
@@ -10,7 +10,7 @@ Les appels à [httpbin](https://httpbin.org) ont été réalisés avec **curl 8.
 
 ### GET avec paramètre
 
-`GET /get?patient=42` sur httpbin a renvoyé **200 OK**. La réponse contient `args.patient` égal à `"42"`, ce qui permet de vérifier la transmission du paramètre dans l’URL.
+`GET /get?patient=42` sur httpbin a renvoyé **200 OK**. `args.patient` vaut `"42"` : le serveur a reçu le paramètre de l’URL.
 
 ### POST avec JSON
 
@@ -18,7 +18,7 @@ Les appels à [httpbin](https://httpbin.org) ont été réalisés avec **curl 8.
 
 ### Réponse 404
 
-`GET /status/404` sur httpbin a renvoyé **404 Not Found**, avec un corps vide. Cette route produit volontairement le statut demandé : la requête a atteint le serveur, il ne s’agit pas d’une erreur réseau.
+`GET /status/404` sur httpbin a renvoyé **404 Not Found**, avec un corps vide. La route simule volontairement ce statut ; le serveur a bien reçu la requête.
 
 ### Négociation de contenu
 
@@ -39,6 +39,7 @@ FHIR est un standard d’échange de données de santé. Cet exercice est distin
 
 - **GET et POST** : les GET lisent ici une ressource sans envoyer de corps ; le POST transmet un corps JSON.
 - **Paramètres** : après `?`, ils apportent des informations au serveur, comme `patient=42` ou `_count=1`.
+- **JSON** : format de données composé notamment d’objets, de tableaux et de valeurs. Le POST envoie ici l’objet `{"frequenceCardiaque":72}`, que httpbin décode dans sa réponse.
 - **Statuts** : `200 OK` indique ici une requête réussie ; `404 Not Found` indique une ressource introuvable, simulée volontairement dans cet exercice.
 - **Content-Type** : décrit le format du corps. Le GET et le POST JSON retournent `application/json` ; le POST utilise aussi cette valeur pour son corps de requête. La réponse 404 annonce `text/html; charset=utf-8`, malgré l’absence de corps. Les images annoncent respectivement `image/svg+xml` et `image/png`.
 - **Content-Length** : taille du corps en octets. Les valeurs consignées sont **233** pour le GET JSON, **25** pour le corps de requête POST, **0** pour la réponse 404 et les tailles SVG/PNG indiquées plus haut.
@@ -49,7 +50,7 @@ FHIR est un standard d’échange de données de santé. Cet exercice est distin
 
 ### Avec curl
 
-Prérequis : curl et une connexion Internet. Le backend Veillo n’a pas besoin d’être démarré. L’option `-i` affiche les en-têtes avant le corps.
+Il faut curl et Internet, sans démarrer Veillo. `-i` affiche les en-têtes avant le corps.
 
 ```bash
 curl -i 'https://httpbin.org/get?patient=42'
@@ -69,8 +70,8 @@ Le dernier appel renvoie un corps PNG binaire. Pour consulter uniquement les en-
 ### Avec Bruno
 
 1. Ouvrir Bruno et choisir « Open Collection ».
-2. Sélectionner [bruno/](../bruno/), qui contient `bruno.json`.
-3. Exécuter une requête avec « Send » ou la collection avec « Run Collection ».
+2. Sélectionner [bruno/](../bruno/), qui contient [bruno.json](../bruno/bruno.json), puis lancer les cinq requêtes TP1 à la racine de la collection. Le sous-dossier `tp3-mock/` concerne Veillo et nécessite Prism.
+3. Exécuter une requête avec « Send » ; sélectionner uniquement les requêtes TP1 pour un lancement groupé.
 4. Consulter les réponses et les résultats des assertions.
 
 La requête [05-fhir-patient.bru](../bruno/05-fhir-patient.bru) appelle `GET https://hapi.fhir.org/baseR4/Patient?_count=1` avec `Accept: application/fhir+json`.
@@ -79,14 +80,12 @@ Pour tester le PNG dans la requête 04, remplacer temporairement `Accept` par `i
 
 ## 5. Résultats et preuves
 
-**Résultats curl consignés :** les statuts et en-têtes décrits proviennent des réponses httpbin relevées dans le document initial. Les tailles sont historiques et peuvent varier lors d’un nouvel appel. Les anciens extraits JSON étaient raccourcis et l’adresse IP avait été retirée.
+Les résultats curl consignés décrivent les statuts et en-têtes des exercices ci-dessus. Les tailles peuvent varier ; les réponses sont résumées sans adresse IP.
 
-**Assertions disponibles dans Bruno :** neuf tests répartis sur cinq requêtes vérifient les statuts, `args.patient === "42"`, `json.frequenceCardiaque === 72`, `Content-Type: image/svg+xml` et `resourceType === "Bundle"` pour HAPI FHIR.
+**Bruno :** cinq requêtes et neuf assertions vérifient les statuts, `args.patient === "42"`, `json.frequenceCardiaque === 72`, `Content-Type: image/svg+xml` et `resourceType === "Bundle"` pour HAPI FHIR.
 
-**Résultat historique déclaré :** cinq requêtes et neuf assertions réussies dans Bruno. Les fichiers de requêtes et leurs tests sont versionnés, mais aucun rapport d’exécution ni capture ne confirme ce résultat dans le dépôt.
+**Résultat attendu :** neuf assertions réussies, avec `200` pour les requêtes 01, 02, 04 et 05, et `404` pour la requête 03. Les services externes doivent être disponibles.
 
-**Résultat attendu lors d’une nouvelle exécution :** neuf assertions réussies, avec 200 pour les requêtes 01, 02, 04 et 05, et 404 pour la requête 03. Les services externes doivent être disponibles.
+**Portée des preuves :** le compte rendu déclare cinq requêtes et neuf assertions réussies, sans rapport versionné confirmant ce résultat. Les appels n’ont pas été rejoués pour cette révision. Le PNG est consigné avec curl ; sa vérification manuelle dans Bruno n’est pas confirmée, car les comptes rendus se contredisent. Seul le SVG y est testé automatiquement. Les captures [Prism](mock-prism.md#résultats-et-preuves) concernent le TP3.
 
-**Limite pour le PNG :** sa réponse curl est consignée, mais sa vérification manuelle dans Bruno reste contradictoire entre l’ancien compte rendu et la note de la requête 04. Aucune capture versionnée ne permet de la confirmer ; seul le SVG est testé automatiquement.
-
-Le [README](../README.md#5-tp1--initialisation-et-découverte-http) présente les livrables du TP1. Aucune requête n’a été réexécutée pour cette réorganisation.
+Le [README](../README.md#5-tp1--initialisation-et-découverte-http) présente les livrables du TP1.

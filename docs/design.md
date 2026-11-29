@@ -2,31 +2,31 @@
 
 ## 1. Présentation de l’architecture
 
-Veillo est le projet du Mastère 2 Web Services, sujet 6 : télésuivi de patients à domicile. Les montres sont simulées et toutes les données sont fictives.
+Veillo simule le télésuivi hospitalier de patients à domicile. Les données sont fictives ; le simulateur transmettra les mesures à l’API NestJS/TypeScript, qui les stockera dans PostgreSQL et gérera seuils, alertes et accès autorisés.
 
-Le simulateur transmettra des mesures à l’API REST NestJS/TypeScript. L’API les conservera dans PostgreSQL et prendra en charge les seuils, les alertes, les consentements et les consultations autorisées.
-
-Une application mobile externe consommera l’API. **Aucun frontend n’est à développer par l’équipe.**
-
-Ce document décrit la conception retenue et les questions ouvertes, sans attester de leur réalisation. Le [README](../README.md) présente l’état du projet, les commandes et les vérifications.
+Ce document décrit le modèle et les décisions, pas un backend métier terminé. Le [README](../README.md) présente l’état réel et les commandes. Une application mobile externe pourra appeler l’API ; **aucun frontend n’est à développer par l’équipe.**
 
 ## 2. Responsabilités des composants
 
 - **Simulateur IoT :** simuler des montres connectées, produire des mesures fictives et les transmettre par lots toutes les minutes. Il n’accédera pas directement à la base. Sa technologie et son organisation interne restent à définir.
 - **API REST NestJS/TypeScript :** recevoir et valider les données, appliquer les règles métier et la sécurité, gérer la persistance et exposer les opérations HTTP.
-- **PostgreSQL :** stocker les patients, soignants, mesures, seuils, alertes et consentements. Son mode d’intégration au backend reste à choisir.
+- **PostgreSQL :** conserver patients, soignants, mesures, seuils, alertes et consentements. L’[architecture backend](../backend/architecture-backend.md#composants-communs-et-persistance) explique le lien entre le modèle, les Entities et les migrations.
 - **Application mobile externe :** appeler l’API en tant que client, sans faire partie des composants développés par l’équipe.
 
 ## 3. Échanges prévus
 
 Le simulateur et le client mobile communiqueront avec l’API en **HTTP/JSON**. Le simulateur enverra les lots ; le client mobile utilisera les opérations de consultation et de gestion selon ses droits.
 
-L’API assurera le stockage et la lecture dans PostgreSQL. Cette liaison relève de la persistance, pas du contrat HTTP/JSON.
+`Simulateur → HTTP/JSON → API → PostgreSQL`.
+
+L’accès PostgreSQL reste interne au backend.
 
 La documentation API est répartie entre deux documents :
 
-- [api.md](api.md) : endpoints, méthodes HTTP, données échangées, traitements et règles métier.
-- [api-review.md](api-review.md) : réponses HTTP de chaque endpoint, situations de succès ou d’erreur et points à valider.
+- [api.md](api.md) : vue d’ensemble des opérations et des parcours.
+- [api-review.md](api-review.md) : justification des réponses HTTP et points à valider.
+
+Les [guides par ressource](../openapi/architecture-api.md#se-repérer) expliquent les JSON et les particularités métier. Les YAML sources restent la référence contractuelle.
 
 Les requêtes Bruno du TP1 explorent httpbin et HAPI FHIR. Elles ne constituent pas le contrat de Veillo et n’imposent pas FHIR comme format métier.
 
@@ -34,7 +34,17 @@ Les requêtes Bruno du TP1 explorent httpbin et HAPI FHIR. Elles ne constituent 
 
 Le MCD, réalisé avec Mocodo, comporte **6 entités et 8 associations**. Aucune association ne possède d’attribut.
 
-[**Voir le MCD du projet Veillo**](images/mcd-veillo.png)
+- [MCD : entités et associations métier](images/Modele%20Conceptuel%20de%20Donn%C3%A9e%20MCD-veillo.png).
+- [MLD : tables et relations](images/Sch%C3%A9ma%20relationnel%20MLD%20%E2%80%94%20Veillo.png).
+- [MPD : colonnes et types PostgreSQL](images/Sch%C3%A9ma%20MPD%20relationnel%20Veillo.png).
+
+Ces modèles décrivent la conception. L’existence des tables sur un poste se vérifie dans PostgreSQL et dans l’historique des migrations.
+
+### Relations entre les données
+
+Une clé étrangère garantit qu’une référence cible une ligne existante. Dans le MPD, Consentement référence Patient et Soignant.
+
+Une table de jointure représente une relation plusieurs-à-plusieurs. `SUIVRE` relie ainsi les patients à leurs soignants, sans devenir automatiquement une ressource HTTP.
 
 ### Diagramme de classes Mermaid
 
@@ -134,8 +144,6 @@ RECEVOIR, 0N SOIGNANT, 0N ALERTE
 - **Alertes :** chaque alerte est liée à une mesure et à un seuil. Pour garder le modèle simple, aucune date d’envoi ou de lecture n’est conservée. `RECEVOIR` autorise zéro à plusieurs destinataires ; le minimum attendu reste à confirmer.
 - **Consentement :** il relie un patient et un soignant. `date_debut` marque le début de validité ; `date_fin` indique la fin ou le retrait. Le consentement retiré et la trace de son retrait sont conservés, sans supprimer l’historique des données. Cela ne définit pas un historique complet des renouvellements et retraits successifs.
 
-Aucune justification supplémentaire n’a été documentée pour le regroupement des mesures et les seuils individuels.
-
 ## 5. Modèle de ressources REST
 
 ```mermaid
@@ -190,6 +198,17 @@ L’API devra appliquer les règles suivantes, que le MCD ne suffit pas à expri
 - **Consentement :** relier un patient et un soignant et vérifier sa validité lors des consultations concernées. Son retrait empêche immédiatement les accès concernés.
 - **Accès aux mesures :** un soignant doit posséder les droits nécessaires, suivre le patient et disposer d’un consentement valide de ce patient.
 
+### Cache HTTP des seuils : décisions retenues
+
+Ces décisions sont retenues dans le contrat ; le cache et les routes Seuils restent à implémenter. Le [contrat du cache](../openapi/cache/cache-contract.md) détaille les échanges.
+
+- **Périmètre :** le `GET` individuel, le `POST` et le `PATCH` d’un seuil renvoient un `ETag`. La liste des seuils n’en a pas pour l’instant.
+- **Validateur :** `ETag` fort calculé depuis la représentation, sans colonne de version.
+- **Lecture :** `If-None-Match` est accepté sur le `GET` individuel, avec une comparaison faible ; une correspondance donne `304` sans corps.
+- **Modification :** `If-Match` est obligatoire sur le `PATCH`, avec une comparaison forte ; son absence donne `428`, une valeur périmée `412`.
+- **Ordre des contrôles :** `401 → 403 → 404 → 428 → 412 → 400 ou 409`.
+- **Atomicité :** la vérification du seuil et sa modification doivent rester atomiques. La transaction, le verrou `SELECT … FOR UPDATE` et l’index unique partiel sont décrits dans le [guide des seuils](../openapi/thresholds/thresholds-contract.md#requêtes-conditionnelles-etag), avec leur état d’implémentation.
+
 ## 7. Sécurité
 
 **Choix retenu : OAuth 2.0 avec des jetons d’accès JWT.** Les scopes seront distincts pour les montres, les patients et les soignants.
@@ -211,7 +230,7 @@ Codes d’accès retenus, selon les exigences du formateur :
 
 Les réponses seront limitées aux données nécessaires. Aucune donnée de santé sensible ne devra figurer dans les logs, y compris dans les messages d’erreur.
 
-Pour le client mobile, **Authorization Code avec PKCE est une option recommandée à étudier**, pas un flux déjà validé. Le fournisseur OAuth, les flux exacts, les noms des scopes et la correspondance entre identités OAuth et entités métier restent à préciser.
+Pour le mobile, **Authorization Code avec PKCE reste une option recommandée à étudier**. Fournisseur, flux, noms des scopes et lien OAuth–entités métier restent à valider.
 
 ## 8. Décisions restant à clarifier
 
@@ -227,15 +246,26 @@ Les points suivants restent ouverts ; ils ne constituent pas des décisions vali
 La comparaison des contrats fait apparaître les situations suivantes :
 
 - **Contrôle explicite :** `GET /patients/{patientId}/measurements` et `GET /alerts/{alertId}` vérifient le consentement valide, en plus du suivi et des autorisations.
-- **Contrôle non précisé :** `GET /patients`, `GET /patients/{patientId}`, `GET /alerts` et `GET /patients/{patientId}/seuils` ne mentionnent pas de vérification du consentement. Il reste à décider si les informations retournées nécessitent ce contrôle et comment le retrait affecte ces accès.
+- **Contrôle non précisé :** les listes et détails des patients, la liste des alertes et les deux GET des seuils laissent encore ce contrôle ouvert.
 - **Consentements du patient connecté :** `GET /patients/me/consents` repose sur son authentification pour retrouver ses propres consentements, sans contrôle d’un consentement accordé à un soignant.
 - **Actions du soignant :** le consentement n’est pas explicité pour `PATCH /alerts/{alertId}` ni pour la création et la modification des seuils. Son application à ces actions reste à décider.
 
-Là où le consentement est exigé, son absence ou son retrait place l’objet hors du périmètre : `404` en accès direct, exclusion dans les collections. Ces différences ne signifient pas que les accès sans consentement sont autorisés. Leur périmètre doit être validé selon les données et l’action concernées, sans imposer automatiquement une règle uniforme.
+Là où il est exigé : absence ou retrait → `404` en accès direct, exclusion d’une collection.
+
+**Écart à arbitrer :** le sujet exige le consentement à chaque accès concerné, mais plusieurs contrats le laissent conditionnel. Le PATCH d’alerte retourne notamment le même détail que le GET protégé. Ces passages ne constituent pas une autorisation d’accès sans consentement ; les contrats restent à harmoniser, sans modifier leurs droits ici.
+
+### Cache HTTP des seuils
+
+Les [décisions retenues](#cache-http-des-seuils--décisions-retenues) sont dans les règles métier. Restent à valider :
+
+- l’algorithme de l’`ETag` et la sérialisation canonique, dont la normalisation des nombres ;
+- le traitement de `If-Match: *` et des en-têtes mal formés ;
+- la politique `Cache-Control`, qui doit tenir compte du retrait du consentement ;
+- le contrôle du consentement, y compris dans la transaction du `PATCH` ;
+- les solutions techniques pour l’`ETag` ajouté par défaut par Express et pour l’ordre des erreurs face au `ValidationPipe`, décrits dans le [guide d’implémentation](../backend/src/common/cache/cache-implementation.md#risques-à-traiter-avant-le-raccordement).
 
 ### Seuils
 
-- **Requêtes conditionnelles retenues :** `GET` individuel du seuil avec `ETag`, `If-Match` obligatoire sur le `PATCH` (`412`, `428`) et `If-None-Match` avec `304`. L’`ETag` est un validateur fort calculé depuis la représentation, sans colonne de version. Le futur backend écrira dans une transaction avec `SELECT … FOR UPDATE`, et un index unique partiel garantira un seul seuil actif par patient et type. Rien de cela n’est implémenté ; détails dans le [guide des seuils](contrats/seuils.md#requêtes-conditionnelles-etag).
 - Confirmer si un dépassement correspond à une valeur hors de l’intervalle `valeur_min`–`valeur_max`.
 - Préciser les modalités d’application de `actif` lors de l’évaluation des mesures. L’unicité du seuil actif est retenue ; la possibilité de conserver plusieurs seuils inactifs pour un même patient et un même type reste à préciser.
 
@@ -250,6 +280,7 @@ Là où le consentement est exigé, son absence ou son retrait place l’objet h
 
 Les contrats documentés sont regroupés dans [api.md](api.md) (endpoints, lots et notifications) et [api-review.md](api-review.md) (réponses HTTP et cas à valider). Les points suivants restent à préciser :
 
-- L’identification du patient et de l’émetteur d’un lot, ainsi que les modalités de sécurité laissées ouvertes en section 7. Le MCD ne contient pas d’entité dédiée aux comptes.
+- Le patient d’un lot est ciblé par `patientId`, selon le [contrat Mesures](../openapi/measurements/measurements-contract.md). L’identification de l’émetteur et son autorisation sur ce patient restent à définir, avec les modalités de sécurité de la section 7. Le MCD ne contient pas d’entité dédiée aux comptes.
 - L’ordre et les garanties entre stockage des mesures, évaluation des seuils et création des alertes.
-- Le mode d’intégration de PostgreSQL au backend ; le MCD reste conceptuel.
+- Compléter la traduction du modèle en Entities et traitements applicatifs, en vérifiant leur cohérence avec les migrations. Le [registre et le SQL existants](../backend/README.md#enregistrement-des-entités) ne prouvent pas que tous les parcours sont opérationnels.
+- Le webhook signé prévu par le sujet : contrat, destinataire et articulation avec le push restent à définir. Aucune livraison n’est implémentée.
