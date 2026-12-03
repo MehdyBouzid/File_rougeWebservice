@@ -5,7 +5,7 @@ listPatients200:
       schema:
         $ref: ../schemas/schemas.yaml#/PatientPage
 listPatients400:
-  description: Les paramètres de pagination sont invalides ; la taille maximale documentée est de 100 patients.
+  description: Les paramètres de pagination sont invalides ; size doit être compris entre 1 et 100.
   content:
     application/problem+json:
       schema:

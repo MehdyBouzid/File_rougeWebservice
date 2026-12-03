@@ -39,7 +39,7 @@ listPatientMeasurements200:
       schema:
         $ref: ../schemas/schemas.yaml#/MeasurementPage
 listPatientMeasurements400:
-  description: Les paramètres de période ou de pagination sont invalides, notamment si `size` dépasse 100.
+  description: Les paramètres de période ou de pagination sont invalides, notamment si `size` n’est pas compris entre 1 et 100.
   content:
     application/problem+json:
       schema:

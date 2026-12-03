@@ -3,7 +3,8 @@ info:
   title: API Veillo — TP3
   version: 0.1.0
   description: Contrat de travail fondé sur docs/design.md, docs/api.md et docs/api-review.md ;
-    fonctionnalités métier non implémentées. Seuls les champs et contraintes documentés sont
+    traitements métier codés, routes fermées par défaut en attente de JWT et cache Seuils encore
+    à raccorder. Seuls les champs et contraintes documentés sont
     imposés. Les formats JSON non définis restent ouverts (voir x-pending-decisions). Les exemples
     d’erreur sont fictifs. Prism ne vérifie ni les autorisations, ni les transactions, ni la
     détection des doublons.
@@ -11,7 +12,7 @@ info:
     name: Équipe Veillo
 servers:
   - url: http://localhost:3000
-    description: Backend local prévu ; endpoints métier non implémentés
+    description: Backend local ; disponibilité des routes selon leur état de raccordement
   - url: http://127.0.0.1:4010
     description: Mock Prism du contrat, sans logique métier
 tags:
@@ -125,6 +126,10 @@ components:
       $ref: ./alerts/components/schemas/schemas.yaml#/AlertDetail
     AlertUpdate:
       $ref: ./alerts/components/schemas/schemas.yaml#/AlertUpdate
+    PaginationLinks:
+      $ref: ./common/components/schemas/schemas.yaml#/PaginationLinks
+    Pagination:
+      $ref: ./common/components/schemas/schemas.yaml#/Pagination
     Problem:
       $ref: ./common/components/schemas/schemas.yaml#/Problem
     BatchReceipt:
@@ -135,20 +140,27 @@ components:
       $ref: ./patients/components/schemas/schemas.yaml#/PatientPage
     AlertPage:
       $ref: ./alerts/components/schemas/schemas.yaml#/AlertPage
+    ConsentCaregiver:
+      $ref: ./consents/components/schemas/schemas.yaml#/ConsentCaregiver
+    Consent:
+      $ref: ./consents/components/schemas/schemas.yaml#/Consent
     ConsentList:
       $ref: ./consents/components/schemas/schemas.yaml#/ConsentList
     ThresholdList:
       $ref: ./thresholds/components/schemas/schemas.yaml#/ThresholdList
 x-pending-decisions:
-  - "Formats JSON non encore définis, types des identifiants et enveloppes des listes : non
-    contraints tant que non validés."
-  - Formats des dates non encore définis, unités et bornes numériques des mesures, validations
-    complémentaires, ordre de tri, bornes de période et corps de réponses définitifs.
+  - "Formats JSON et identifiants non encore définis dans les schémas : non contraints tant que
+    non validés. Patient et la liste des Seuils ont leurs représentations validées."
+  - "Consentements — modalités de renouvellement après retrait. Les dates UTC ou null, les états
+    ACTIF/INACTIF, leur calcul et le retrait répété en 204 sont validés."
+  - Unités des mesures, éventuelles validations métier supplémentaires, bornes de période et corps
+    de réponses définitifs. Les entiers, bornes numériques, propriétés obligatoires et refus des
+    propriétés inconnues des mesures sont validés.
   - Identification du simulateur et rattachement montre-patient pour patientId, fournisseur et flux
     OAuth, noms définitifs et granularité des scopes montre/patient/soignant (noms provisoires).
-  - "Périmètre du consentement pour listes de patients/alertes, informations patient, seuils et
-    acquittement. Principe retenu : s’il est exigé, son absence ou son retrait place l’objet hors du
-    périmètre (404 en accès direct, exclusion dans les collections)."
+  - "Périmètre du consentement encore ouvert pour GET /alerts et PATCH /alerts/{alertId}. Le
+    contrôle est validé pour les lectures Patients et les quatre opérations Seuils ; absence de
+    consentement actif : 404 en accès direct, exclusion des patients de leur collection."
   - "Seuils — ETag fort calculé sans colonne de version : algorithme exact, sérialisation canonique
     et gestion de If-Match: * à valider. ETag sur la collection des seuils non retenu."
   - "Sécurité — flux OAuth (authorizationCode avec PKCE, clientCredentials), URLs du fournisseur et
@@ -157,5 +169,6 @@ x-pending-decisions:
     inventée.
   - "Propositions à confirmer pour les alertes : valeurSeuil est la borne minimale ou maximale
     réellement franchie ; horodatage est la date de création de l’alerte."
-  - Enveloppe paginée des alertes, acquittement individuel, destinataires des notifications.
+  - "Acquittement individuel et minimum de destinataires des alertes. Leur éligibilité est validée :
+    suivi du patient et consentement actif obligatoires."
   - Ordre et garanties entre persistance, évaluation des seuils et alertes ; intégration PostgreSQL.

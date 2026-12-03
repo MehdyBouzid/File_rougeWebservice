@@ -1,5 +1,5 @@
 # Soignants — Accès aux données
 
-Le [Service](../services/caregivers.service.ts) utilise déjà le repository TypeORM standard et des accès via `DataSource`. Aucune classe Repository personnalisée n’est définie ici ; le `.gitkeep` est conservé.
+Le [Repository](caregivers.repository.ts) porte les requêtes de la ressource, avec TypeORM. Le [Service](../services/caregivers.service.ts) ne contient pas de SQL : il applique les règles métier et pilote les transactions.
 
-Ajouter une classe seulement si des requêtes spécifiques le justifient. Les règles métier restent dans le Service ; voir les [responsabilités des couches](../../../../architecture-backend.md#modules-et-couches) et le [contrat Soignants](../../../../../openapi/caregivers/caregivers-contract.md).
+Voir les [responsabilités des couches](../../../../architecture-backend.md#modules-et-couches) et le [contrat Soignants](../../../../../openapi/caregivers/caregivers-contract.md).

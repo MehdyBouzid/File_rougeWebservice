@@ -1,3 +1,54 @@
+ConsentCaregiver:
+  type: object
+  additionalProperties: false
+  properties:
+    soignantId:
+      $ref: ../../../common/components/schemas/schemas.yaml#/Identifier
+    nom:
+      type: [string, "null"]
+    prenom:
+      type: [string, "null"]
+  required:
+    - soignantId
+    - nom
+    - prenom
+  description: Identité minimale du soignant concerné, pour que le patient l’identifie avant un
+    retrait. Ce n’est pas son profil complet ; ni e-mail, ni spécialité, ni autre relation.
+Consent:
+  type: object
+  additionalProperties: false
+  properties:
+    consentId:
+      $ref: ../../../common/components/schemas/schemas.yaml#/Identifier
+    soignant:
+      $ref: "#/ConsentCaregiver"
+    dateDebut:
+      type: [string, "null"]
+      format: date-time
+      description: Début de validité en UTC ; null rend le consentement inactif.
+    dateFin:
+      type: [string, "null"]
+      format: date-time
+      description: Fin de validité ou retrait en UTC ; null signifie sans expiration.
+    etat:
+      type: string
+      enum: [ACTIF, INACTIF]
+      description: ACTIF si le début est renseigné et atteint, et la fin absente ou strictement
+        future ; INACTIF sinon.
+  required:
+    - consentId
+    - soignant
+    - dateDebut
+    - dateFin
+    - etat
+  description: Consentement du patient connecté. Les cinq propriétés sont obligatoires.
 ConsentList:
-  description: "Consentements du patient connecté : identifiant, soignant, dates et état. Format de
-    liste, valeurs de l’état, présence et nullabilité de la date de fin à définir."
+  type: object
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/Consent"
+  required:
+    - items
+  description: Consentements du patient connecté, sans pagination.

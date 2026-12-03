@@ -146,9 +146,11 @@ Ne pas partager une réponse privée entre utilisateurs ni exposer de donnée de
 
 ## Ce qui reste à développer
 
-Le [guide d’implémentation](../../backend/src/common/cache/cache-implementation.md) indique où développer les utilitaires, leurs tests et leur raccordement. Aucun utilitaire n’est encore implémenté ; `If-Match` et l’écriture du PATCH restent aussi à développer.
+Le [guide d’implémentation](../../backend/src/common/cache/cache-implementation.md) indique où développer les utilitaires, leurs tests et leur raccordement. Aucun utilitaire n’est encore implémenté. Le Service Seuils prépare la transaction du PATCH, mais le contrôle `If-Match` et les ETag restent à raccorder ; les routes restent fermées par défaut.
 
 Le [guide des seuils](../thresholds/thresholds-contract.md#requêtes-conditionnelles-etag) décrit la transaction prévue, le verrou de ligne et l’index unique partiel. Leur rôle est distinct : l’`ETag` protège l’état lu, l’index protège l’unicité du seuil actif.
+
+Le suivi et un consentement `ACTIF` sont requis pour les quatre opérations Seuils, avec un contrôle dans la transaction du PATCH ; sinon `404`. Cette règle est validée dans la [conception](../../docs/design.md#seuils--accès-et-historique).
 
 ## Décisions restant à valider
 
@@ -156,6 +158,5 @@ Le [guide des seuils](../thresholds/thresholds-contract.md#requêtes-conditionne
 - Traitement de `If-Match: *`.
 - `ETag` de collection : non retenu pour l’instant.
 - Politique `Cache-Control`.
-- Périmètre du consentement et contrôle dans la transaction ; s’il est exigé, son absence donne `404`.
 
 L’ordre contractuel décrit plus haut est retenu. Le respect de cet ordre, y compris pour un corps invalide, reste à vérifier lors du raccordement HTTP ; les tests actuels ne le garantissent pas.

@@ -1,4 +1,6 @@
-import { Column, Entity, PrimaryColumn } from 'typeorm';
+import { Column, Entity, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
+import type { Relation } from 'typeorm';
+import { Patient } from '../../patients/entities/patient.entity';
 
 @Entity({ name: 'mesure', schema: 'public' })
 export class Measurement {
@@ -19,4 +21,15 @@ export class Measurement {
 
   @Column({ name: 'id_patient', type: 'uuid' })
   idPatient!: string;
+
+  @ManyToOne(() => Patient, {
+    nullable: false,
+    onDelete: 'NO ACTION',
+    onUpdate: 'NO ACTION',
+  })
+  @JoinColumn({
+    name: 'id_patient',
+    foreignKeyConstraintName: 'fk_mesure_patient',
+  })
+  patient!: Relation<Patient>;
 }

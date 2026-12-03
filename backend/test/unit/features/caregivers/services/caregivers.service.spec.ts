@@ -1,61 +1,92 @@
-import type { DataSource, Repository } from 'typeorm';
-import type { Caregiver } from '../../../../../src/features/caregivers/entities/caregiver.entity';
+import type { DataSource, EntityManager } from 'typeorm';
 import { CaregiversService } from '../../../../../src/features/caregivers/services/caregivers.service';
 
 const CAREGIVER_ID = '11111111-1111-4111-8111-111111111111';
 const PATIENT_ID = '22222222-2222-4222-8222-222222222222';
 
 describe('CaregiversService', () => {
+  const manager = {} as EntityManager;
+  const repository = {
+    canAccessPatient: jest.fn(),
+    findRecipientIds: jest.fn(),
+    lockActiveConsent: jest.fn(),
+  };
   let service: CaregiversService;
-  let repository: { findOne: jest.Mock };
-  let dataSource: { query: jest.Mock; manager: { query: jest.Mock } };
 
   beforeEach(() => {
-    repository = { findOne: jest.fn() };
-    dataSource = {
-      query: jest.fn(),
-      manager: { query: jest.fn() },
-    };
-    service = new CaregiversService(
-      repository as unknown as Repository<Caregiver>,
-      dataSource as unknown as DataSource,
+    jest.resetAllMocks();
+    service = new CaregiversService(repository, {
+      manager,
+    } as unknown as DataSource);
+  });
+
+  describe('hasAccessToPatient', () => {
+    it.each([true, false])(
+      'rend le verdict du Repository sur le couple soignant–patient (%s)',
+      async (verdict) => {
+        repository.canAccessPatient.mockResolvedValue(verdict);
+
+        await expect(
+          service.hasAccessToPatient(CAREGIVER_ID, PATIENT_ID),
+        ).resolves.toBe(verdict);
+        expect(repository.canAccessPatient).toHaveBeenCalledWith(
+          manager,
+          PATIENT_ID,
+          CAREGIVER_ID,
+        );
+      },
+    );
+
+    it.each([
+      ['soignant-001', PATIENT_ID],
+      [CAREGIVER_ID, 'patient-001'],
+    ])(
+      'refuse sans requête un identifiant inexploitable (%s, %s)',
+      async (caregiverId, patientId) => {
+        await expect(
+          service.hasAccessToPatient(caregiverId, patientId),
+        ).resolves.toBe(false);
+        expect(repository.canAccessPatient).not.toHaveBeenCalled();
+      },
     );
   });
 
-  it('retourne null sans requêter la base pour un UUID soignant invalide', async () => {
-    await expect(service.findById('not-a-uuid')).resolves.toBeNull();
-    expect(repository.findOne).not.toHaveBeenCalled();
+  describe('getCaregiversForPatient', () => {
+    const now = new Date('2026-11-20T10:00:00Z');
+
+    it('délègue au Repository, dans le manager de la transaction fournie', async () => {
+      repository.findRecipientIds.mockResolvedValue([CAREGIVER_ID]);
+
+      await expect(
+        service.getCaregiversForPatient(manager, PATIENT_ID, now),
+      ).resolves.toEqual([CAREGIVER_ID]);
+      expect(repository.findRecipientIds).toHaveBeenCalledWith(
+        manager,
+        PATIENT_ID,
+        now,
+      );
+    });
+
+    it('renvoie une liste vide sans requête pour un patient inexploitable', async () => {
+      await expect(
+        service.getCaregiversForPatient(manager, 'patient-001', now),
+      ).resolves.toEqual([]);
+      expect(repository.findRecipientIds).not.toHaveBeenCalled();
+    });
   });
 
-  it('vérifie le suivi et le consentement valide dans hasAccessToPatient', async () => {
-    dataSource.query.mockResolvedValueOnce([{ exists: 1 }]);
+  describe('lockActiveConsent', () => {
+    it('délègue au Repository, dans le manager de la transaction fournie', async () => {
+      repository.lockActiveConsent.mockResolvedValue(true);
 
-    const allowed = await service.hasAccessToPatient(CAREGIVER_ID, PATIENT_ID);
-
-    expect(allowed).toBe(true);
-    expect(dataSource.query).toHaveBeenCalledTimes(1);
-    const [sql, params] = dataSource.query.mock.calls[0] as [string, unknown[]];
-    expect(sql).toContain('public.suivre');
-    expect(sql).toContain('public.consentement');
-    expect(params[0]).toBe(PATIENT_ID);
-    expect(params[1]).toBe(CAREGIVER_ID);
-  });
-
-  it('retourne false sans requêter la base si patientId est invalide', async () => {
-    await expect(
-      service.hasAccessToPatient(CAREGIVER_ID, 'patient-001'),
-    ).resolves.toBe(false);
-    expect(dataSource.query).not.toHaveBeenCalled();
-  });
-
-  it('retourne la liste des soignants avec consentement valide pour un patient', async () => {
-    dataSource.manager.query.mockResolvedValueOnce([
-      { id_soignant: CAREGIVER_ID },
-    ]);
-
-    const ids = await service.getCaregiversForPatient(PATIENT_ID);
-
-    expect(ids).toEqual([CAREGIVER_ID]);
-    expect(dataSource.manager.query).toHaveBeenCalledTimes(1);
+      await expect(
+        service.lockActiveConsent(manager, CAREGIVER_ID, PATIENT_ID),
+      ).resolves.toBe(true);
+      expect(repository.lockActiveConsent).toHaveBeenCalledWith(
+        manager,
+        CAREGIVER_ID,
+        PATIENT_ID,
+      );
+    });
   });
 });

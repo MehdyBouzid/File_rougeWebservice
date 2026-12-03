@@ -2,7 +2,7 @@
 
 Un consentement représente l’accord d’un patient pour l’accès d’un soignant à ses données. Le patient peut consulter ses accords et en retirer un pour bloquer les accès futurs concernés.
 
-Les routes restent à implémenter. Sources : [opérations consentements](paths/consents.yaml), schéma `ConsentList` dans [schemas.yaml](components/schemas/schemas.yaml) et [modèle métier](../../docs/design.md#consentements).
+Les routes sont déclarées et fermées par défaut (`401` avec `WWW-Authenticate: Bearer`) jusqu’au raccordement de JWT. Le Service implémente la liste et le retrait transactionnel. Sources : [opérations consentements](paths/consents.yaml), schémas `ConsentList`, `Consent` et `ConsentCaregiver` dans [schemas.yaml](components/schemas/schemas.yaml) et [décision de conception](../../docs/design.md#représentation-des-consentements).
 
 ## Qui peut agir ?
 
@@ -19,9 +19,41 @@ GET /patients/me/consents HTTP/1.1
 Authorization: Bearer <jeton>
 ```
 
-Les informations attendues sont l’identifiant du consentement, le soignant concerné, les dates de début et de fin, et l’état.
+La réponse est un objet `{ "items": [...] }`, sans pagination. Chaque élément contient les cinq propriétés `consentId`, `soignant`, `dateDebut`, `dateFin` et `etat`, toutes obligatoires.
 
-**Le JSON reste ouvert.** Le format de liste, les noms des champs, les valeurs de l’état, la présence et la nullabilité de la date de fin ne sont pas validés. Aucun exemple de réponse n’est donc imposé.
+**L’objet `soignant`** contient uniquement `soignantId`, `nom` et `prenom`. Les trois sont obligatoires ; `nom` et `prenom` acceptent `null`.
+
+```json
+{
+  "soignantId": "soignant-001",
+  "nom": "Durand",
+  "prenom": "Alex"
+}
+```
+
+Cette identité minimale permet au patient de reconnaître la personne avant un retrait. Elle n’expose pas le [profil du soignant](../caregivers/caregivers-contract.md#identité-minimale-dans-les-consentements) : ni e-mail, ni spécialité, ni autres relations.
+
+`dateDebut` et `dateFin` sont des chaînes ISO 8601 UTC ou `null`. `etat` est calculé : `ACTIF` si le début est renseigné et atteint, et si la fin est absente ou strictement future ; `INACTIF` sinon.
+
+```json
+{
+  "items": [
+    {
+      "consentId": "33333333-3333-4333-8333-333333333333",
+      "soignant": {
+        "soignantId": "11111111-1111-4111-8111-111111111111",
+        "nom": "Durand",
+        "prenom": "Alex"
+      },
+      "dateDebut": "2026-11-01T10:00:00.000Z",
+      "dateFin": null,
+      "etat": "ACTIF"
+    }
+  ]
+}
+```
+
+L’exemple suppose une consultation après la date de début. Les dates stockées sans fuseau suivent la convention UTC. La [décision de conception](../../docs/design.md#représentation-des-consentements) fixe ces règles ; `INACTIF` ne permet pas de distinguer expiration et retrait.
 
 **Réponses prévues**
 
@@ -47,7 +79,7 @@ retrait → accès futurs concernés bloqués
         → consentement, trace du retrait et historique des données conservés
 ```
 
-Retirer un accord ne supprime ni le consentement ni les mesures. Cette conservation ne définit pas un historique complet des renouvellements et retraits successifs.
+Retirer un accord ne supprime ni le consentement ni les mesures. Cette conservation ne définit pas un historique complet des renouvellements et retraits successifs. Le retrait fixe `dateFin` à l’instant courant UTC si elle est absente ou future. Si elle est déjà passée ou égale à maintenant, elle est conservée et la réponse reste `204`. La lecture et la mise à jour sont protégées par un verrou dans une même transaction.
 
 **Réponses prévues**
 
@@ -60,7 +92,6 @@ Les erreurs utilisent `application/problem+json` ; voir la [revue HTTP](../../do
 
 ## Points à valider
 
-- Comportement d’un retrait répété : aucun code supplémentaire n’est retenu.
-- JSON de consultation, types d’identifiants et valeurs de l’état.
-- Conditions de validité des dates et renouvellement d’un consentement.
+- Format contractuel des identifiants : le schéma `Identifier` partagé reste inchangé.
+- Renouvellement d’un consentement et multiplicité pour un même soignant.
 - Lien entre identité OAuth et patient, selon la [définition de sécurité](../security/components/security.yaml).

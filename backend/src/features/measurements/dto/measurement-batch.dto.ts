@@ -30,6 +30,7 @@ export class MeasurementItemDto {
 
   @IsInt()
   @Min(0)
+  @Max(2147483647) // Capacité du INTEGER PostgreSQL, pas une limite physiologique.
   pas!: number;
 }
 

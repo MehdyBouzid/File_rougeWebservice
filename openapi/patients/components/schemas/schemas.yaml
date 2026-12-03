@@ -1,5 +1,37 @@
 Patient:
-  description: "Informations du patient : identifiant, nom, prénom et date de naissance. Structure
-    JSON à définir."
+  type: object
+  additionalProperties: false
+  properties:
+    patientId:
+      type: string
+      format: uuid
+    nom:
+      type: [string, "null"]
+      maxLength: 100
+    prenom:
+      type: [string, "null"]
+      maxLength: 100
+    dateNaissance:
+      type: [string, "null"]
+      format: date
+  required:
+    - patientId
+    - nom
+    - prenom
+    - dateNaissance
+  description: Représentation commune aux éléments de la liste et au détail. Seuls ces quatre
+    champs sont exposés ; aucune relation de l’Entity n’est retournée. Les quatre propriétés
+    sont obligatoires ; nom, prenom et dateNaissance acceptent null.
 PatientPage:
-  description: Patients suivis et informations de pagination. Structure JSON et noms des champs non définis.
+  allOf:
+    - $ref: ../../../common/components/schemas/schemas.yaml#/Pagination
+    - type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/Patient"
+      required:
+        - items
+  description: Page des patients accessibles au soignant, chacun suivant la représentation Patient.
+    Tri par nom puis prenom croissants, valeurs nulles en dernier, puis patientId croissant.

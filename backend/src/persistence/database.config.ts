@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import type { PostgresConnectionOptions } from 'typeorm/driver/postgres/PostgresConnectionOptions';
 import { featureEntities } from './feature-entities.generated';
+import { utcTimestampTypes } from './utc-timestamp';
 
 export function createDatabaseOptions(
   env: NodeJS.ProcessEnv = process.env,
@@ -36,5 +37,7 @@ export function createDatabaseOptions(
     synchronize: false,
     migrationsRun: false,
     logging: false,
+    // Les TIMESTAMP sans fuseau (consentements) sont lus comme de l'UTC.
+    extra: { types: utcTimestampTypes },
   };
 }

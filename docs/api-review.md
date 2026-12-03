@@ -20,7 +20,7 @@ Le consentement est vérifié à chaque accès concerné. Là où il est exigé,
 
 Les collections ne retournent que les objets accessibles, indépendamment des filtres. Sur Patients et Alertes, un filtre hors périmètre donne une liste vide en `200`.
 
-La pagination documentée utilise `page=0`, `size=50` et une taille maximale de `100`. Les formats d’enveloppe restent ouverts selon les ressources.
+La pagination documentée utilise `page=0` et `size=50` par défaut, avec `size` compris entre `1` et `100`. Les patients, mesures et alertes partagent la même [structure de réponse](design.md#pagination-des-collections). Les listes des consentements et des seuils utilisent `items` sans pagination.
 
 - **`400`** : corps ou paramètres invalides.
 - **`409`** : conflit documenté, par exemple lot déjà reçu, seuil actif existant ou alerte déjà traitée.
@@ -68,7 +68,7 @@ Les `401/403` concernent ici l’émetteur et son scope montre. Le [guide Mesure
 ## `GET /patients/{patientId}/measurements`
 
 - `200` : mesures correspondant à la période et à la page demandées.
-- `400` : période ou pagination invalide, notamment `size > 100`.
+- `400` : période ou pagination invalide, notamment `size` hors de l’intervalle `1`–`100`.
 - `404` : patient inexistant, non suivi ou sans consentement valide.
 
 Les `401/403` concernent le soignant. Les formats des filtres de dates restent ouverts : voir le [guide Mesures](../openapi/measurements/measurements-contract.md#5-consulter-les-mesures-dun-patient).
@@ -78,14 +78,14 @@ Les `401/403` concernent le soignant. Les formats des filtres de dates restent o
 - `200` : liste paginée des patients suivis.
 - `400` : pagination invalide.
 
-Les `401/403` concernent le soignant. Si le contrôle du consentement est retenu, les patients sans consentement valide seront exclus : [point à valider](../openapi/patients/patients-contract.md#points-à-valider).
+Les `401/403` concernent le soignant. Les patients sans consentement actif sont exclus avant pagination et comptage, selon le [contrat Patients](../openapi/patients/patients-contract.md#accès-et-format-des-échanges).
 
 ## `GET /patients/{patientId}`
 
 - `200` : identité du patient suivi.
 - `404` : patient inexistant ou non suivi.
 
-Les `401/403` concernent le soignant. Le consentement reste à confirmer pour cette lecture ; s’il est exigé, son absence donnera aussi `404`.
+Les `401/403` concernent le soignant. L’absence de consentement actif donne également `404`.
 
 ## `GET /alerts`
 
@@ -115,21 +115,21 @@ Les `401/403` concernent le soignant. La frontière `400/409` et le consentement
 
 `200` renvoie les consentements du patient identifié par son jeton, jamais ceux d’un autre patient. Les `401/403` concernent l’authentification et le scope patient, sans identifiant de patient fourni en paramètre.
 
-Le [JSON de consultation](../openapi/consents/consents-contract.md#consulter-ses-consentements) reste à définir.
+Le [JSON de consultation](../openapi/consents/consents-contract.md#consulter-ses-consentements) définit les dates UTC ou null et l’état calculé `ACTIF` ou `INACTIF`.
 
 ## `DELETE /patients/me/consents/{consentId}`
 
 - `204` : retrait enregistré, sans corps.
 - `404` : consentement inexistant ou appartenant à un autre patient.
 
-Les `401/403` concernent le patient. Le retrait conserve le consentement, sa trace et l’historique des données, tout en bloquant les accès futurs concernés. Un [retrait répété](../openapi/consents/consents-contract.md#points-à-valider) reste à décider.
+Les `401/403` concernent le patient. Le retrait conserve le consentement, sa trace et l’historique des données, tout en bloquant les accès futurs concernés. Un [retrait répété](../openapi/consents/consents-contract.md#retirer-un-consentement) renvoie aussi `204` et conserve une date de fin déjà passée.
 
 ## `GET /patients/{patientId}/seuils`
 
 - `200` : seuils actifs et désactivés du patient.
 - `404` : patient inexistant ou non suivi.
 
-Les `401/403` concernent le soignant. Le consentement reste à valider pour toutes les opérations Seuils.
+Les `401/403` concernent le soignant. Le suivi et un consentement `ACTIF` sont obligatoires pour les quatre opérations Seuils ; sinon `404`.
 
 ## `GET /patients/{patientId}/seuils/{seuilId}`
 
