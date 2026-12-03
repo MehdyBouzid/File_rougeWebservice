@@ -7,7 +7,8 @@ import { spawnSync } from 'node:child_process';
 import { DataSource } from 'typeorm';
 
 const require = createRequire(import.meta.url);
-const options = require('../../../dist/persistence/data-source.js').default.options;
+const options = require('../../../dist/persistence/data-source.js').default
+  .options;
 const database = `veillo_migrations_test_${Date.now()}`;
 const admin = new DataSource({ ...options, migrations: [] });
 let isolated;
