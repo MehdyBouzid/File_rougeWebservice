@@ -51,21 +51,21 @@ Le [guide Mesures](../openapi/measurements/measurements-contract.md#1-envoyer-un
 
 Le soignant consulte une période de mesures pour un patient qu’il suit, avec un consentement valide. Le patient inexistant, non suivi ou sans consentement valide donne `404`.
 
-Après les contrôles d’accès, l’API valide les filtres de période et de pagination, puis sélectionne les mesures. Le [guide Mesures](../openapi/measurements/measurements-contract.md#5-consulter-les-mesures-dun-patient) décrit les paramètres et la réponse encore ouverte.
+Après les contrôles d’accès, l’API valide les filtres de période et de pagination, puis sélectionne les mesures. Le [guide Mesures](../openapi/measurements/measurements-contract.md#5-consulter-les-mesures-dun-patient) décrit les paramètres et la réponse [paginée](design.md#pagination-des-collections).
 
 ## 3. Liste des patients
 
 ### `GET /patients`
 
-Le soignant retrouve les patients liés par `SUIVRE`, avec leurs informations d’identité et une pagination. Le contrôle du consentement pour cette liste reste à valider.
+Le soignant retrouve les patients liés par `SUIVRE`, avec leurs informations d’identité et une pagination. Un consentement actif est requis ; les patients sans consentement actif sont exclus avant pagination et comptage.
 
-Le [guide Patients](../openapi/patients/patients-contract.md#lister-ses-patients) précise les données attendues ; leur structure JSON n’est pas encore définie.
+Le [guide Patients](../openapi/patients/patients-contract.md#lister-ses-patients) précise la représentation commune aux éléments de la liste et au détail, ainsi que la réponse [paginée](design.md#pagination-des-collections).
 
 ## 4. Détail d’un patient
 
 ### `GET /patients/{patientId}`
 
-Le soignant consulte l’identité d’un patient suivi. Un patient inexistant ou non suivi donne `404`. Le consentement reste à harmoniser pour cette lecture.
+Le soignant consulte l’identité d’un patient suivi. Un patient inexistant, non suivi ou sans consentement actif donne `404`.
 
 Voir le [guide Patients](../openapi/patients/patients-contract.md#lire-un-patient) pour les informations attendues et les points ouverts.
 
@@ -75,7 +75,7 @@ Voir le [guide Patients](../openapi/patients/patients-contract.md#lire-un-patien
 
 La liste couvre les alertes actives et traitées des patients suivis. Les filtres patient, statut et période ne peuvent jamais élargir ce périmètre.
 
-Le [guide Alertes](../openapi/alerts/alerts-contract.md#lister-les-alertes) présente `AlertSummary`, les filtres et la pagination. L’enveloppe de liste et le contrôle du consentement restent ouverts.
+Le [guide Alertes](../openapi/alerts/alerts-contract.md#lister-les-alertes) présente `AlertSummary`, les filtres et la [pagination](design.md#pagination-des-collections). Le contrôle du consentement reste ouvert.
 
 ## 6. Consultation du détail d’une alerte
 
@@ -94,7 +94,7 @@ dépassement → alerte ACTIVE → notification push générique
 
 Message prévu : « Une nouvelle alerte nécessite votre attention. Connectez-vous à Veillo pour la consulter. »
 
-Aucune donnée de santé, identité de patient ou valeur mesurée ne doit figurer dans la notification. La sélection des destinataires reste à définir.
+Aucune donnée de santé, identité de patient ou valeur mesurée ne doit figurer dans la notification. Seuls les soignants qui suivent le patient et disposent d’un consentement actif peuvent être sélectionnés comme destinataires.
 
 Le sujet prévoit aussi un webhook signé. Son contrat et son articulation avec le push restent ouverts ; aucune livraison n’est implémentée.
 
@@ -112,7 +112,7 @@ Le [guide Alertes](../openapi/alerts/alerts-contract.md#marquer-une-alerte-comme
 
 Le patient connecté consulte ses propres consentements. `me` vient de son identité authentifiée : aucun identifiant de patient n’est fourni en paramètre.
 
-Le [guide Consentements](../openapi/consents/consents-contract.md#consulter-ses-consentements) précise les informations attendues et les décisions JSON restantes.
+Chaque consentement présente l’identité minimale du soignant concerné. Le [guide Consentements](../openapi/consents/consents-contract.md#consulter-ses-consentements) précise la réponse, l’état calculé et le retrait.
 
 ## 9. Retrait du consentement
 
@@ -120,13 +120,13 @@ Le [guide Consentements](../openapi/consents/consents-contract.md#consulter-ses-
 
 Le patient retire une autorisation qui lui appartient. L’API conserve le consentement et la trace du retrait, puis bloque les accès futurs concernés sans supprimer les mesures ni leur historique.
 
-Voir le [parcours de retrait](../openapi/consents/consents-contract.md#retirer-un-consentement). Un consentement inexistant ou appartenant à autrui donne `404` ; le comportement d’un retrait répété reste à valider.
+Voir le [parcours de retrait](../openapi/consents/consents-contract.md#retirer-un-consentement). Un consentement inexistant ou appartenant à autrui donne `404` ; un retrait répété conserve une date de fin déjà passée et renvoie aussi `204`.
 
 ## 10. Consultation des seuils
 
 ### `GET /patients/{patientId}/seuils`
 
-Le soignant consulte les seuils actifs et inactifs du patient suivi. Chaque élément suit `Threshold` ; l’enveloppe de liste reste à définir. Cette collection n’a pas d’ETag.
+Le soignant consulte les seuils actifs et inactifs du patient suivi. Chaque élément suit `Threshold` ; la réponse utilise `{ "items": [...] }`, sans pagination. Cette collection n’a pas d’ETag.
 
 Voir le [guide Seuils](../openapi/thresholds/thresholds-contract.md#lister-les-seuils).
 
@@ -154,4 +154,4 @@ Le soignant transmet les bornes ou l’état à modifier, avec au moins un champ
 
 L’API vérifie les accès, puis les préconditions, avant le contenu et les conflits métier. Elle valide les bornes après combinaison avec les valeurs conservées et maintient l’unicité du seuil actif. Désactiver conserve le seuil.
 
-Le [guide Seuils](../openapi/thresholds/thresholds-contract.md#modifier-un-seuil) contient les exemples et la [transaction prévue](../openapi/thresholds/thresholds-contract.md#requêtes-conditionnelles-etag). Le consentement reste à valider pour les quatre opérations Seuils.
+Le [guide Seuils](../openapi/thresholds/thresholds-contract.md#modifier-un-seuil) contient les exemples et la [transaction prévue](../openapi/thresholds/thresholds-contract.md#requêtes-conditionnelles-etag). Le suivi et un consentement `ACTIF` sont obligatoires pour les quatre opérations Seuils ; sinon `404`. La liste utilise `{ "items": [...] }`, sans pagination, avec les seuils actifs et inactifs.

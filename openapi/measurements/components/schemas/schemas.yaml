@@ -1,33 +1,47 @@
 Measurement:
   type: object
+  additionalProperties: false
   properties:
     horodatage:
       type: string
       format: date-time
+      minLength: 1
       description: Date et heure du relevé, avec un fuseau horaire.
     frequenceCardiaque:
-      type: number
+      type: integer
+      minimum: 0
+      maximum: 32767
       description: Fréquence cardiaque relevée.
     spo2:
-      type: number
+      type: integer
+      minimum: 0
+      maximum: 100
       description: Saturation en oxygène relevée.
     pas:
       type: integer
+      minimum: 0
+      maximum: 2147483647
       description: Nombre de pas depuis le relevé précédent, et non un compteur cumulé.
   required:
     - horodatage
     - frequenceCardiaque
     - spo2
     - pas
-  description: Relevé fictif associé au patient du lot. Les unités et les bornes numériques restent à
-    préciser ; aucune limite de valeur ni interdiction de champ supplémentaire n’est imposée ici.
+  description: Relevé fictif associé au patient du lot. Les quatre propriétés sont obligatoires et
+    non nullables ; les propriétés inconnues sont refusées. Zéro est accepté pour les trois mesures.
+    Les maxima 32767 et 2147483647 correspondent aux capacités de stockage PostgreSQL, sans règle
+    médicale supplémentaire.
 MeasurementBatch:
   type: object
+  additionalProperties: false
   properties:
     patientId:
-      $ref: ../../../common/components/schemas/schemas.yaml#/Identifier
+      type: string
+      minLength: 1
     batchId:
-      $ref: ../../../common/components/schemas/schemas.yaml#/Identifier
+      type: string
+      minLength: 1
+      maxLength: 255
     measurements:
       type: array
       minItems: 1
@@ -42,6 +56,15 @@ MeasurementBatch:
 BatchReceipt:
   description: "Corps de confirmation de création du lot : contenu et structure JSON non définis."
 MeasurementPage:
-  description: Mesures et informations de pagination (page actuelle, taille et nombre total de pages).
-    Enveloppe et noms des champs JSON non définis ; aucun items, page, size ou totalPages imposé
-    dans la réponse.
+  allOf:
+    - $ref: ../../../common/components/schemas/schemas.yaml#/Pagination
+    - type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/Measurement"
+      required:
+        - items
+  description: Page des relevés du patient demandé, chacun suivant la représentation Measurement.
+    Tri par horodatage décroissant, puis identifiant interne de la mesure croissant.

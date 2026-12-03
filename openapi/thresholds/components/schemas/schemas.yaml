@@ -57,5 +57,12 @@ ThresholdPatch:
     sont pas modifiables. Après fusion avec les valeurs conservées, le backend vérifie valeurMin <=
     valeurMax ; cette comparaison n’est pas validée par le schéma.
 ThresholdList:
-  description: Liste de seuils du patient dont chaque élément est décrit par Threshold. L’enveloppe
-    JSON reste à définir ; ce schéma ne contraint pas encore la structure de la liste.
+  type: object
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/Threshold"
+  required:
+    - items
+  description: Seuils actifs et inactifs du patient accessible, sans pagination.

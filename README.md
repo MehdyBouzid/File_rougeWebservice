@@ -230,6 +230,168 @@ Le TP4 porte sur l’implémentation du backend NestJS à partir du contrat Open
 
   *Comprendre l’organisation du backend, les responsabilités de chaque couche et les conventions de développement.*
 
+### Features métier
+
+Les liens suivants mènent au code existant ; les routes restent fermées par défaut en attendant JWT. Le cache HTTP des Seuils reste à raccorder.
+
+#### Patients
+
+- **Controller** : [patients.controller.ts](backend/src/features/patients/controllers/patients.controller.ts)
+
+  *Raccorde la liste et le détail des patients au Service.*
+
+- **Service** : [patients.service.ts](backend/src/features/patients/services/patients.service.ts)
+
+  *Prépare les patients accessibles, leur pagination et leur représentation de sortie.*
+
+- **Repository** : [patients.repository.ts](backend/src/features/patients/repositories/patients.repository.ts)
+
+  *Filtre par suivi et consentement actif avant le tri, la pagination et le comptage.*
+
+- **Entities** : [entities/](backend/src/features/patients/entities/)
+
+  *Représente le patient et l’association SUIVRE avec les soignants.*
+
+- **DTO** : [dto/](backend/src/features/patients/dto/)
+
+  *Valide la pagination et décrit les quatre propriétés retournées pour chaque patient.*
+
+- **Module** : [patients.module.ts](backend/src/features/patients/patients.module.ts)
+
+  *Assemble les composants Patients, leurs Entities et leur Guard, puis exporte le Service.*
+
+#### Consentements
+
+- **Controller** : [consents.controller.ts](backend/src/features/consents/controllers/consents.controller.ts)
+
+  *Raccorde la consultation et le retrait des consentements du patient connecté.*
+
+- **Service** : [consents.service.ts](backend/src/features/consents/services/consents.service.ts)
+
+  *Calcule l’état des consentements et orchestre leur retrait sans supprimer l’historique.*
+
+- **Repository** : [consents.repository.ts](backend/src/features/consents/repositories/consents.repository.ts)
+
+  *Lit les consentements du patient et verrouille les retraits pour préserver leur date.*
+
+- **Entities** : [entities/](backend/src/features/consents/entities/)
+
+  *Relie chaque consentement à son patient et au soignant concerné.*
+
+- **DTO** : [dto/](backend/src/features/consents/dto/)
+
+  *Expose les dates UTC, l’état calculé et l’identité minimale du soignant.*
+
+- **Module** : [consents.module.ts](backend/src/features/consents/consents.module.ts)
+
+  *Déclare les composants Consentements et exporte leur Service.*
+
+#### Seuils
+
+- **Controller** : [thresholds.controller.ts](backend/src/features/thresholds/controllers/thresholds.controller.ts)
+
+  *Raccorde les quatre routes Seuils et prépare Location ; le cache reste à raccorder.*
+
+- **Service** : [thresholds.service.ts](backend/src/features/thresholds/services/thresholds.service.ts)
+
+  *Contrôle les accès et les bornes, puis orchestre les écritures transactionnelles des seuils.*
+
+- **Repository** : [thresholds.repository.ts](backend/src/features/thresholds/repositories/thresholds.repository.ts)
+
+  *Lit les seuils du patient, verrouille les modifications et relit les valeurs enregistrées.*
+
+- **Entities** : [entities/](backend/src/features/thresholds/entities/)
+
+  *Représente le seuil, son patient et les contraintes de bornes et d’unicité du seuil actif.*
+
+- **DTO** : [dto/](backend/src/features/thresholds/dto/)
+
+  *Valide les créations et modifications et décrit les réponses individuelles ou en liste.*
+
+- **Module** : [thresholds.module.ts](backend/src/features/thresholds/thresholds.module.ts)
+
+  *Assemble Seuils et importe Soignants pour protéger les écritures face au retrait du consentement.*
+
+#### Soignants
+
+- **Controller** : [caregivers.controller.ts](backend/src/features/caregivers/controllers/caregivers.controller.ts)
+
+  *Conserve un emplacement sans route : aucun endpoint Soignants dédié n’est prévu en V1.*
+
+- **Service** : [caregivers.service.ts](backend/src/features/caregivers/services/caregivers.service.ts)
+
+  *Porte les contrôles d’accès, le verrouillage du consentement et la sélection des destinataires d’alertes.*
+
+- **Repository** : [caregivers.repository.ts](backend/src/features/caregivers/repositories/caregivers.repository.ts)
+
+  *Recherche les patients accessibles et les destinataires autorisés, puis revalide les consentements sous verrou.*
+
+- **Entities** : [entities/](backend/src/features/caregivers/entities/)
+
+  *Représente le soignant et ses relations avec les suivis et les consentements.*
+
+- **DTO — emplacement réservé** : [README.md](backend/src/features/caregivers/dto/README.md)
+
+  *Explique pourquoi aucune classe DTO de profil Soignant n’est nécessaire en V1.*
+
+- **Module** : [caregivers.module.ts](backend/src/features/caregivers/caregivers.module.ts)
+
+  *Exporte le Service Soignants utilisé par Mesures, Alertes et Seuils.*
+
+#### Mesures
+
+- **Controller** : [measurements.controller.ts](backend/src/features/measurements/controllers/measurements.controller.ts)
+
+  *Raccorde l’ingestion des lots et la consultation des mesures d’un patient.*
+
+- **Service** : [measurements.service.ts](backend/src/features/measurements/services/measurements.service.ts)
+
+  *Enregistre chaque lot avec ses mesures et alertes dans une transaction, puis prépare leur consultation.*
+
+- **Repository** : [measurements.repository.ts](backend/src/features/measurements/repositories/measurements.repository.ts)
+
+  *Enregistre les lots et relevés et sélectionne les mesures selon la période et la pagination.*
+
+- **Entities** : [entities/](backend/src/features/measurements/entities/)
+
+  *Représente les mesures rattachées au patient et les lots identifiés par batchId.*
+
+- **DTO** : [dto/](backend/src/features/measurements/dto/)
+
+  *Valide les lots et les filtres de consultation et décrit les réponses de l’API.*
+
+- **Module** : [measurements.module.ts](backend/src/features/measurements/measurements.module.ts)
+
+  *Relie Mesures aux Services Soignants et Alertes pour les accès et la détection des dépassements.*
+
+#### Alertes
+
+- **Controller** : [alerts.controller.ts](backend/src/features/alerts/controllers/alerts.controller.ts)
+
+  *Raccorde la liste, le détail et l’acquittement des alertes.*
+
+- **Service** : [alerts.service.ts](backend/src/features/alerts/services/alerts.service.ts)
+
+  *Détecte les dépassements, prépare les destinataires et orchestre la consultation et l’acquittement atomique.*
+
+- **Repository** : [alerts.repository.ts](backend/src/features/alerts/repositories/alerts.repository.ts)
+
+  *Filtre les alertes accessibles, enregistre leurs destinataires et applique la transition ACTIVE vers TRAITEE.*
+
+- **Entities** : [entities/](backend/src/features/alerts/entities/)
+
+  *Représente l’alerte liée à une mesure et un seuil, ainsi que l’association RECEVOIR.*
+
+- **DTO** : [dto/](backend/src/features/alerts/dto/)
+
+  *Décrit les réponses synthétiques et détaillées et valide les filtres et le statut de traitement.*
+
+- **Module** : [alerts.module.ts](backend/src/features/alerts/alerts.module.ts)
+
+  *Assemble Alertes, importe Soignants et exporte le Service utilisé pendant l’ingestion des mesures.*
+
+### Outils et lancement
+
 - [Choix techniques](CHOIX_TECHNIQUES.md)
 
   *Comprendre pourquoi NestJS, TypeScript, TypeORM et OpenAPI sont utilisés dans Veillo.*
@@ -240,7 +402,7 @@ Le TP4 porte sur l’implémentation du backend NestJS à partir du contrat Open
 
 - [Docker et migrations TypeORM](docs/docker.md) : démarrage, logs, accès PostgreSQL et commandes de migration, avec les précautions sur les données.
 
-Les [routes et traitements présents](backend/README.md#routes-et-traitements-présents) sont recensés dans le backend. Ses sections détaillent aussi les [erreurs HTTP](backend/README.md#erreurs-http), la [validation des réponses](backend/README.md#validation-openapi-des-réponses) et la [pagination encore à valider](backend/README.md#pagination).
+Les [routes et traitements présents](backend/README.md#routes-et-traitements-présents) sont recensés dans le backend. Ses sections détaillent aussi les [erreurs HTTP](backend/README.md#erreurs-http), la [validation des réponses](backend/README.md#validation-openapi-des-réponses) et la [pagination](backend/README.md#pagination).
 
 ## 9. TP5 — Tests d’intégration et Schemathesis
 

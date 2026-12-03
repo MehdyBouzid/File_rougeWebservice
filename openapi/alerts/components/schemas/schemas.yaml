@@ -30,8 +30,8 @@ AlertSummary:
     - typeMesure
     - horodatage
     - statut
-  description: Élément synthétique de GET /alerts, sans les valeurs mesurée et du seuil. L’enveloppe
-    paginée qui contient ces éléments reste à définir dans AlertPage.
+  description: Élément synthétique de GET /alerts, sans les valeurs mesurée et du seuil. Ces éléments
+    composent le tableau items de AlertPage.
 AlertDetail:
   type: object
   properties:
@@ -76,6 +76,15 @@ AlertUpdate:
     - statut
   description: Seule la transition ACTIVE vers TRAITEE est prévue. Pas de réactivation.
 AlertPage:
-  description: Liste paginée d’éléments décrits par AlertSummary (alertId, patientId, nomPatient,
-    prenomPatient, typeMesure, horodatage et statut). L’enveloppe JSON et les noms des métadonnées
-    de pagination restent ouverts ; ce schéma ne contraint pas encore leur structure.
+  allOf:
+    - $ref: ../../../common/components/schemas/schemas.yaml#/Pagination
+    - type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/AlertSummary"
+      required:
+        - items
+  description: Page des alertes accessibles, chacune suivant la représentation AlertSummary. Tri par
+    horodatage décroissant, puis alertId croissant.

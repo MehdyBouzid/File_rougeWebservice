@@ -18,12 +18,18 @@ import request from 'supertest';
 import type { App } from 'supertest/types';
 import { MeasurementBatchDto } from '../../src/features/measurements/dto/measurement-batch.dto';
 import { configureHttp } from '../../src/main';
+import { PatientDto } from '../../src/features/patients/dto/patient-response.dto';
 
 // Routes techniques de test uniquement : aucun Controller métier n'est modifié.
 const reply = jest.fn<unknown, []>();
 
 @Controller()
 class ResponseProbeController {
+  @Get('patients/:patientId')
+  patient() {
+    return reply();
+  }
+
   @Get('alerts/:alertId')
   alert() {
     return reply();
@@ -96,6 +102,69 @@ describe('Validation OpenAPI des réponses (bundle réel)', () => {
   afterEach(() => jest.restoreAllMocks());
 
   afterAll(async () => app.close());
+
+  const patient = new PatientDto({
+    idPatient: '22222222-2222-4222-8222-222222222222',
+    nom: 'Martin',
+    prenom: 'Camille',
+    dateNaissance: '1985-04-12',
+  });
+
+  it.each([
+    ['quatre valeurs conformes', patient],
+    [
+      'valeurs nulles autorisées',
+      { ...patient, nom: null, prenom: null, dateNaissance: null },
+    ],
+    [
+      'noms de 100 caractères',
+      { ...patient, nom: 'a'.repeat(100), prenom: 'b'.repeat(100) },
+    ],
+    [
+      'noms vides sans règle supplémentaire',
+      { ...patient, nom: '', prenom: '' },
+    ],
+    [
+      'date future sans règle métier supplémentaire',
+      { ...patient, dateNaissance: '2099-01-01' },
+    ],
+  ])('accepte Patient : %s', async (_label, body) => {
+    reply.mockReturnValue(body);
+    await request(app.getHttpServer())
+      .get(`/patients/${patient.patientId}`)
+      .expect(200)
+      .expect({ ...body });
+  });
+
+  it.each([
+    ['identifiant non UUID', { ...patient, patientId: 'patient-001' }],
+    ['identifiant null', { ...patient, patientId: null }],
+    ['nom trop long', { ...patient, nom: 'a'.repeat(101) }],
+    ['prénom trop long', { ...patient, prenom: 'b'.repeat(101) }],
+    ['nom numérique', { ...patient, nom: 42 }],
+    [
+      'horodatage au lieu d’une date',
+      { ...patient, dateNaissance: '1985-04-12T00:00:00Z' },
+    ],
+    ['date mal formée', { ...patient, dateNaissance: '12/04/1985' }],
+    // `undefined` retire la clé lors de la sérialisation JSON.
+    ['patientId absent', { ...patient, patientId: undefined }],
+    ['nom absent', { ...patient, nom: undefined }],
+    ['prenom absent', { ...patient, prenom: undefined }],
+    ['dateNaissance absente', { ...patient, dateNaissance: undefined }],
+    ['relation exposée', { ...patient, suivis: [] }],
+  ])('bloque Patient : %s', async (_label, body) => {
+    jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    reply.mockReturnValue(body);
+    await request(app.getHttpServer())
+      .get(`/patients/${patient.patientId}`)
+      .expect(500)
+      .expect('Content-Type', /application\/problem\+json/)
+      .expect(({ body: problem }) => {
+        expect(problem).toMatchObject({ status: 500 });
+        expect(problem).not.toHaveProperty('patientId');
+      });
+  });
 
   it('charge le bundle et accepte un détail d’alerte conforme', async () => {
     reply.mockReturnValue(alert);

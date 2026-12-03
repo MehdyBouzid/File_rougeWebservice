@@ -112,4 +112,29 @@ describe('DTOs Mesures — validation', () => {
       ),
     ).rejects.toThrow(BadRequestException);
   });
+  it.each([2147483647, 2147483648])(
+    'respecte la capacité INTEGER pour pas=%s',
+    async (pas) => {
+      const validation = pipe.transform(
+        {
+          patientId: '22222222-2222-4222-8222-222222222222',
+          batchId: 'capacite-integer',
+          measurements: [
+            {
+              horodatage: '2026-12-03T10:00:00Z',
+              frequenceCardiaque: 75,
+              spo2: 98,
+              pas,
+            },
+          ],
+        },
+        { type: 'body', metatype: MeasurementBatchDto },
+      );
+      if (pas === 2147483647) {
+        await expect(validation).resolves.toBeInstanceOf(MeasurementBatchDto);
+      } else {
+        await expect(validation).rejects.toThrow(BadRequestException);
+      }
+    },
+  );
 });

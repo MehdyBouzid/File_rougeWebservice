@@ -35,8 +35,10 @@ page:
 size:
   name: size
   in: query
-  description: Nombre de résultats par page ; une valeur supérieure à 100 est refusée.
+  description: Nombre de résultats par page ; les valeurs inférieures à 1 ou supérieures à 100 sont
+    refusées.
   schema:
     type: integer
+    minimum: 1
     maximum: 100
     default: 50

@@ -1,5 +1,6 @@
 import { createDatabaseOptions } from '../../../src/persistence/database.config';
 import { featureEntities } from '../../../src/persistence/feature-entities.generated';
+import { utcTimestampTypes } from '../../../src/persistence/utc-timestamp';
 
 describe('Configuration PostgreSQL', () => {
   const env = {
@@ -18,6 +19,12 @@ describe('Configuration PostgreSQL', () => {
       synchronize: false,
       migrationsRun: false,
       entities: Object.values(featureEntities).flat(),
+    });
+  });
+
+  it('lit les TIMESTAMP sans fuseau comme de l’UTC', () => {
+    expect(createDatabaseOptions(env).extra).toEqual({
+      types: utcTimestampTypes,
     });
   });
 

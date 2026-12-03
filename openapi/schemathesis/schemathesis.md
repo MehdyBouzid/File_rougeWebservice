@@ -23,7 +23,7 @@ Schemathesis peut explorer exemples, valeurs limites, données invalides et ench
 ## État actuel
 
 - Le contrat est dans [openapi/](..) ; utiliser le [bundle généré](../openapi.bundle.yaml), sans le modifier manuellement.
-- Les routes Mesures et Alertes sont codées ; Patients, Seuils et Consentements restent des squelettes. La sécurité JWT et le raccordement des contrôles d’accès restent à réaliser : voir l’[état du backend](../../backend/README.md).
+- Les routes des six ressources sont codées, mais fermées en `401` par leurs Guards. La sécurité JWT et le raccordement des contrôles d’accès restent à réaliser : voir l’[état du backend](../../backend/README.md).
 - Les tests sont regroupés dans [backend/test/](../../backend/test). L’intégration Jest vérifie l’assemblage avec un double PostgreSQL ; les tests d’intégration métier restent à développer. `--passWithNoTests` est conservé : vérifier le nombre de tests, pas seulement le code de sortie.
 - La configuration et le guide sont regroupés dans ce dossier. Le workflow est réservé mais son job est désactivé ; aucune automatisation des tests n’est opérationnelle.
 - Les résultats et limites Prism/Bruno sont dans [mock-prism.md](../../docs/mock-prism.md#résultats-et-preuves).
