@@ -1,6 +1,6 @@
-import { NotImplementedException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { Response } from 'express';
+import { createEtag } from '../../../../../src/common/cache/etag.util';
 import { MeasurementType } from '../../../../../src/common/types/measurement-type.enum';
 import { ThresholdsController } from '../../../../../src/features/thresholds/controllers/thresholds.controller';
 import {
@@ -50,16 +50,61 @@ describe('ThresholdsController', () => {
   });
 
   it('délègue le détail sans modifier la réponse', async () => {
-    const detail = { seuilId: SEUIL_ID };
+    const detail = {
+      seuilId: SEUIL_ID,
+      patientId: PATIENT_ID,
+      typeMesure: MeasurementType.FREQUENCE_CARDIAQUE,
+      valeurMin: 60,
+      valeurMax: 100,
+      actif: true,
+    };
     service.getPatientThreshold.mockResolvedValue(detail);
+    const response = { setHeader: jest.fn(), status: jest.fn() };
     await expect(
-      controller.getPatientThreshold(request, PATIENT_ID, SEUIL_ID),
+      controller.getPatientThreshold(
+        request,
+        PATIENT_ID,
+        SEUIL_ID,
+        undefined,
+        response as unknown as Response,
+      ),
     ).resolves.toBe(detail);
     expect(service.getPatientThreshold).toHaveBeenCalledWith(
       CAREGIVER_ID,
       PATIENT_ID,
       SEUIL_ID,
     );
+    expect(response.setHeader).toHaveBeenCalledWith('ETag', createEtag(detail));
+    expect(response.status).not.toHaveBeenCalled();
+  });
+
+  it('renvoie 304 sans représentation si If-None-Match correspond', async () => {
+    const detail = {
+      seuilId: SEUIL_ID,
+      patientId: PATIENT_ID,
+      typeMesure: MeasurementType.FREQUENCE_CARDIAQUE,
+      valeurMin: 60,
+      valeurMax: 100,
+      actif: true,
+    };
+    const etag = createEtag(detail);
+    service.getPatientThreshold.mockResolvedValue(detail);
+    const response = {
+      setHeader: jest.fn(),
+      status: jest.fn().mockReturnThis(),
+    };
+
+    await expect(
+      controller.getPatientThreshold(
+        request,
+        PATIENT_ID,
+        SEUIL_ID,
+        etag,
+        response as unknown as Response,
+      ),
+    ).resolves.toBeUndefined();
+    expect(response.setHeader).toHaveBeenCalledWith('ETag', etag);
+    expect(response.status).toHaveBeenCalledWith(304);
   });
 
   it('construit Location depuis le seuil enregistré après création', async () => {
@@ -93,12 +138,24 @@ describe('ThresholdsController', () => {
       'Location',
       `/patients/${PATIENT_ID}/seuils/${SEUIL_ID}`,
     );
+    expect(response.setHeader).toHaveBeenCalledWith(
+      'ETag',
+      createEtag(threshold),
+    );
   });
 
-  it('transmet le corps brut et If-Match, sans inventer de vérification du cache', async () => {
-    const error = new NotImplementedException();
-    service.updatePatientThreshold.mockRejectedValue(error);
+  it('transmet If-Match et renvoie l’ETag du seuil modifié', async () => {
     const body = { actif: false };
+    const updatedThreshold = {
+      seuilId: SEUIL_ID,
+      patientId: PATIENT_ID,
+      typeMesure: MeasurementType.FREQUENCE_CARDIAQUE,
+      valeurMin: 60,
+      valeurMax: 100,
+      actif: false,
+    };
+    const response = { setHeader: jest.fn() };
+    service.updatePatientThreshold.mockResolvedValue(updatedThreshold);
     await expect(
       controller.updatePatientThreshold(
         request,
@@ -106,14 +163,19 @@ describe('ThresholdsController', () => {
         SEUIL_ID,
         body,
         '"test"',
+        response as unknown as Response,
       ),
-    ).rejects.toBe(error);
+    ).resolves.toBe(updatedThreshold);
     expect(service.updatePatientThreshold).toHaveBeenCalledWith(
       CAREGIVER_ID,
       PATIENT_ID,
       SEUIL_ID,
       body,
       '"test"',
+    );
+    expect(response.setHeader).toHaveBeenCalledWith(
+      'ETag',
+      createEtag(updatedThreshold),
     );
   });
 });

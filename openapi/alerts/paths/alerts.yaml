@@ -3,6 +3,7 @@ collection:
     tags:
       - Alertes
     operationId: listAlerts
+    deprecated: true
     summary: Afficher les alertes des patients suivis, qu’elles soient actives ou déjà traitées.
     description: Scope soignant requis (403 sinon). La collection ne contient que les alertes
       accessibles au soignant connecté, quels que soient les filtres, car un filtre patientId sur un
@@ -34,6 +35,7 @@ item:
     tags:
       - Alertes
     operationId: getAlert
+    deprecated: true
     summary: Consulter les détails d’une alerte pour identifier le patient concerné et la mesure qui l’a
       déclenchée.
     description: Scope soignant requis (403 sinon). L’alerte doit exister, concerner un patient suivi
@@ -58,6 +60,7 @@ item:
     tags:
       - Alertes
     operationId: acknowledgeAlert
+    deprecated: true
     summary: Marquer une alerte comme traitée après sa prise en charge par le soignant.
     description: Seule la transition ACTIVE vers TRAITEE est prévue, sans réactivation. Les alertes
       traitées sont conservées dans l’historique. Scope soignant requis (403 sinon). L’alerte doit

@@ -5,6 +5,7 @@ import { App } from 'supertest/types';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
 import { ProblemDetailsFilter } from '../../src/common/http/problem-details.filter';
+import { configureV1DeprecationHeaders } from '../../src/common/http/v1-deprecation.middleware';
 import { createGlobalValidationPipe } from '../../src/validation.pipe';
 import { DatabaseModule } from '../../src/persistence/database.module';
 
@@ -39,6 +40,7 @@ describe('Application (e2e)', () => {
       .compile();
 
     app = moduleRef.createNestApplication();
+    configureV1DeprecationHeaders(app);
     app.useGlobalPipes(createGlobalValidationPipe());
     app.useGlobalFilters(new ProblemDetailsFilter());
     await app.init();
@@ -59,5 +61,27 @@ describe('Application (e2e)', () => {
           status: 404,
         });
       });
+
+    it('annonce la dépréciation et la route successeur pour une réponse V1', async () => {
+      const response = await request(app.getHttpServer())
+        .get('/alerts?status=ACTIVE')
+        .expect(401);
+
+      expect(response.headers.deprecation).toBe('@1796256000');
+      expect(response.headers.sunset).toBe('Thu, 03 Jun 2027 00:00:00 GMT');
+      expect(response.headers.link).toBe(
+        '</v2/alerts?status=ACTIVE>; rel="successor-version"',
+      );
+    });
+
+    it('ne marque pas les chemins V2 comme dépréciés', async () => {
+      const response = await request(app.getHttpServer())
+        .get('/v2/alerts')
+        .expect(404);
+
+      expect(response.headers.deprecation).toBeUndefined();
+      expect(response.headers.sunset).toBeUndefined();
+      expect(response.headers.link).toBeUndefined();
+    });
   });
 });

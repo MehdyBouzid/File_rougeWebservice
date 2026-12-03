@@ -3,7 +3,6 @@ import {
   ConflictException,
   HttpException,
   NotFoundException,
-  NotImplementedException,
 } from '@nestjs/common';
 import {
   DataSource,
@@ -12,7 +11,9 @@ import {
   QueryFailedError,
 } from 'typeorm';
 import { MeasurementType } from '../../../../../src/common/types/measurement-type.enum';
+import { createEtag } from '../../../../../src/common/cache/etag.util';
 import { Threshold } from '../../../../../src/features/thresholds/entities/threshold.entity';
+import { ThresholdDto } from '../../../../../src/features/thresholds/dto/threshold-response.dto';
 import type { CaregiversService } from '../../../../../src/features/caregivers/services/caregivers.service';
 import type { ThresholdsRepository } from '../../../../../src/features/thresholds/repositories/thresholds.repository';
 import { ThresholdsService } from '../../../../../src/features/thresholds/services/thresholds.service';
@@ -43,11 +44,7 @@ describe('ThresholdsService', () => {
   const transaction = jest.fn();
   let service: ThresholdsService;
   let threshold: Threshold;
-  // Raccord If-Match d’Elamine, pas encore implémenté : simulé pour tester le reste du PATCH.
-  const ifMatchSeam = () =>
-    service as unknown as { assertIfMatch: (ifMatch?: string) => void };
-  const stubIfMatch = () =>
-    jest.spyOn(ifMatchSeam(), 'assertIfMatch').mockImplementation(() => {});
+  let storedThreshold: Threshold;
 
   beforeEach(() => {
     jest.resetAllMocks();
@@ -59,14 +56,20 @@ describe('ThresholdsService', () => {
       valeurMax: 100,
       actif: true,
     });
+    storedThreshold = threshold;
     repository.canAccessPatient.mockResolvedValue(true);
     caregiversService.lockActiveConsent.mockResolvedValue(true);
     repository.listForPatient.mockResolvedValue([threshold]);
-    repository.findForPatient.mockResolvedValue(threshold);
-    repository.findForPatientForUpdate.mockResolvedValue(threshold);
-    repository.save.mockImplementation((_manager, value) =>
-      Promise.resolve(value as Threshold),
+    repository.findForPatient.mockImplementation(() =>
+      Promise.resolve(storedThreshold),
     );
+    repository.findForPatientForUpdate.mockImplementation(() =>
+      Promise.resolve(storedThreshold),
+    );
+    repository.save.mockImplementation((_manager, value) => {
+      storedThreshold = Object.assign(new Threshold(), storedThreshold, value);
+      return Promise.resolve(storedThreshold);
+    });
     transaction.mockImplementation((...args: unknown[]) => {
       const operation = args[args.length - 1] as (
         value: EntityManager,
@@ -80,7 +83,8 @@ describe('ThresholdsService', () => {
     );
   });
 
-  const patch = (body: unknown, ifMatch: string | undefined = '"test"') =>
+  const currentEtag = () => createEtag(new ThresholdDto(storedThreshold));
+  const patch = (body: unknown, ifMatch: string | undefined = currentEtag()) =>
     service.updatePatientThreshold(
       CAREGIVER_ID,
       PATIENT_ID,
@@ -268,31 +272,30 @@ describe('ThresholdsService', () => {
       expect(repository.save).not.toHaveBeenCalled();
     });
 
-    it('refuse toute écriture tant que la comparaison If-Match n’est pas raccordée', async () => {
-      await expect(patch({ actif: false })).rejects.toThrow(
-        NotImplementedException,
+    it('renvoie 412 pour un ETag périmé avant de valider le corps', async () => {
+      const error = await patch({ valeurMin: null }, '"stale"').catch(
+        (e: unknown) => e,
       );
+      expect(error).toBeInstanceOf(HttpException);
+      expect((error as HttpException).getStatus()).toBe(412);
       expect(repository.save).not.toHaveBeenCalled();
     });
 
-    it('propage le 412 du raccord sans traiter le corps', async () => {
-      const error = new HttpException('Précondition échouée.', 412);
-      jest.spyOn(ifMatchSeam(), 'assertIfMatch').mockImplementation(() => {
-        throw error;
-      });
-      await expect(patch({ valeurMin: null })).rejects.toBe(error);
+    it('utilise une comparaison forte pour If-Match', async () => {
+      const error = await patch(
+        { valeurMin: null },
+        `W/${currentEtag()}`,
+      ).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(HttpException);
+      expect((error as HttpException).getStatus()).toBe(412);
       expect(repository.save).not.toHaveBeenCalled();
     });
   });
 
   describe('modification', () => {
-    let assertIfMatch: jest.SpyInstance;
-    beforeEach(() => {
-      assertIfMatch = stubIfMatch();
-    });
-
     it('contrôle le seuil verrouillé avant d’écrire, dans la même transaction', async () => {
-      await expect(patch({ valeurMin: 55 })).resolves.toMatchObject({
+      const ifMatch = currentEtag();
+      await expect(patch({ valeurMin: 55 }, ifMatch)).resolves.toMatchObject({
         valeurMin: 55,
         valeurMax: 100,
       });
@@ -305,13 +308,9 @@ describe('ThresholdsService', () => {
         SEUIL_ID,
         PATIENT_ID,
       );
-      expect(assertIfMatch).toHaveBeenCalledWith('"test"');
       expect(
         repository.findForPatientForUpdate.mock.invocationCallOrder[0],
-      ).toBeLessThan(assertIfMatch.mock.invocationCallOrder[0]);
-      expect(assertIfMatch.mock.invocationCallOrder[0]).toBeLessThan(
-        repository.save.mock.invocationCallOrder[0],
-      );
+      ).toBeLessThan(repository.save.mock.invocationCallOrder[0]);
     });
 
     it('n’écrit que les propriétés envoyées et conserve les autres', async () => {
@@ -329,6 +328,49 @@ describe('ThresholdsService', () => {
       );
     });
 
+    it("refuse l'ancien ETag du client B sans écraser la modification du client A", async () => {
+      const clientARead = await service.getPatientThreshold(
+        CAREGIVER_ID,
+        PATIENT_ID,
+        SEUIL_ID,
+      );
+      const clientBRead = await service.getPatientThreshold(
+        CAREGIVER_ID,
+        PATIENT_ID,
+        SEUIL_ID,
+      );
+      const etagA = createEtag(clientARead);
+      const etagB = createEtag(clientBRead);
+      expect(etagB).toBe(etagA);
+
+      const updateByA = await patch(
+        { valeurMax: clientARead.valeurMax + 1 },
+        etagA,
+      );
+      const etagAfterA = createEtag(updateByA);
+      expect(etagAfterA).not.toBe(etagA);
+
+      const staleUpdateByB = await patch(
+        { valeurMax: clientBRead.valeurMax + 2 },
+        etagB,
+      ).catch((error: unknown) => error);
+      expect(staleUpdateByB).toBeInstanceOf(HttpException);
+      expect((staleUpdateByB as HttpException).getStatus()).toBe(412);
+      expect(repository.save).toHaveBeenCalledTimes(1);
+
+      await expect(
+        service.getPatientThreshold(CAREGIVER_ID, PATIENT_ID, SEUIL_ID),
+      ).resolves.toMatchObject({
+        valeurMax: clientARead.valeurMax + 1,
+      });
+    });
+
+    it('accepte If-Match: * lorsque le seuil existe', async () => {
+      await expect(patch({ valeurMax: 101 }, '*')).resolves.toMatchObject({
+        valeurMax: 101,
+      });
+    });
+
     it.each([
       {},
       null,
@@ -343,7 +385,6 @@ describe('ThresholdsService', () => {
       'refuse un corps invalide après les préconditions (%j)',
       async (body) => {
         await expect(patch(body)).rejects.toThrow(BadRequestException);
-        expect(assertIfMatch).toHaveBeenCalledTimes(1);
         expect(repository.save).not.toHaveBeenCalled();
       },
     );
@@ -371,10 +412,6 @@ describe('ThresholdsService', () => {
         [],
         Object.assign(new Error('SQL'), { code, constraint }),
       );
-
-    beforeEach(() => {
-      stubIfMatch();
-    });
 
     it.each(['create', 'patch'])(
       'traduit le conflit concurrent de l’index en 409 (%s)',
@@ -447,8 +484,6 @@ describe('ThresholdsService', () => {
     });
 
     it('verrouille le consentement avant le verrou de ligne du seuil (modification)', async () => {
-      stubIfMatch();
-
       await patch({ actif: false });
 
       expect(

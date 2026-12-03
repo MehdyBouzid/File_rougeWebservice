@@ -2,11 +2,15 @@ import { NestFactory } from '@nestjs/core';
 import type { INestApplication } from '@nestjs/common';
 import * as OpenApiValidator from 'express-openapi-validator';
 import { resolve } from 'node:path';
+import type { Express } from 'express';
 import { AppModule } from './app.module';
 import { ProblemDetailsFilter } from './common/http/problem-details.filter';
+import { configureV1DeprecationHeaders } from './common/http/v1-deprecation.middleware';
 import { createGlobalValidationPipe } from './validation.pipe';
 
 export function configureHttp(app: INestApplication): void {
+  configureV1DeprecationHeaders(app);
+  app.getHttpAdapter().getInstance<Express>().disable('etag');
   app.use(
     ...OpenApiValidator.middleware({
       apiSpec: resolve(__dirname, '../../openapi/openapi.bundle.yaml'),

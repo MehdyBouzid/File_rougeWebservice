@@ -3,11 +3,12 @@ info:
   title: API Veillo — TP3
   version: 0.1.0
   description: Contrat de travail fondé sur docs/design.md, docs/api.md et docs/api-review.md ;
-    traitements métier codés, routes fermées par défaut en attente de JWT et cache Seuils encore
-    à raccorder. Seuls les champs et contraintes documentés sont
+    traitements métier codés, cache HTTP ETag des seuils raccordé et routes fermées par défaut en
+    attente de JWT. Seuls les champs et contraintes documentés sont
     imposés. Les formats JSON non définis restent ouverts (voir x-pending-decisions). Les exemples
     d’erreur sont fictifs. Prism ne vérifie ni les autorisations, ni les transactions, ni la
-    détection des doublons.
+    détection des doublons. Les opérations V1 sont dépréciées depuis le 3 décembre 2026 et leur arrêt
+    est prévu le 3 juin 2027 ; chaque réponse annonce aussi son équivalent V2 dans l’en-tête Link.
   contact:
     name: Équipe Veillo
 servers:
@@ -161,8 +162,6 @@ x-pending-decisions:
   - "Périmètre du consentement encore ouvert pour GET /alerts et PATCH /alerts/{alertId}. Le
     contrôle est validé pour les lectures Patients et les quatre opérations Seuils ; absence de
     consentement actif : 404 en accès direct, exclusion des patients de leur collection."
-  - "Seuils — ETag fort calculé sans colonne de version : algorithme exact, sérialisation canonique
-    et gestion de If-Match: * à valider. ETag sur la collection des seuils non retenu."
   - "Sécurité — flux OAuth (authorizationCode avec PKCE, clientCredentials), URLs du fournisseur et
     déclaration de schéma oauth2 : non figés, voir docs/outillage-tp3.md."
   - Corps JSON de confirmation du lot et URI canonique dans Location ; pas de nouvelle route

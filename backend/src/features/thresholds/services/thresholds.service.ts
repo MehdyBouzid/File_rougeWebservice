@@ -5,11 +5,11 @@ import {
   HttpStatus,
   Injectable,
   NotFoundException,
-  NotImplementedException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { DataSource, type EntityManager, QueryFailedError } from 'typeorm';
 import { isUuid } from '../../../common/validation/validation.utils';
+import { createEtag, matchesIfMatch } from '../../../common/cache/etag.util';
 import { createGlobalValidationPipe } from '../../../validation.pipe';
 import type { CreateThresholdDto } from '../dto/create-threshold.dto';
 import { PatchThresholdDto } from '../dto/patch-threshold.dto';
@@ -102,7 +102,7 @@ export class ThresholdsService {
         : null;
       if (!threshold) throw new NotFoundException('Seuil introuvable.');
 
-      this.assertIfMatch(ifMatch);
+      this.assertIfMatch(ifMatch, createEtag(new ThresholdDto(threshold)));
 
       const patch = (await patchBodyPipe.transform(body, {
         type: 'body',
@@ -204,17 +204,21 @@ export class ThresholdsService {
     }
   }
 
-  // Préconditions du PATCH : 428 si If-Match manque. La comparaison forte avec l'ETag de l'état
-  // verrouillé (412) sera ajoutée ici par Elamine ; d'ici là, aucune écriture n'est possible.
-  private assertIfMatch(ifMatch: string | undefined): void {
+  private assertIfMatch(
+    ifMatch: string | undefined,
+    currentEtag: string,
+  ): void {
     if (ifMatch === undefined) {
       throw new HttpException(
         'L’en-tête If-Match est obligatoire.',
         HttpStatus.PRECONDITION_REQUIRED,
       );
     }
-    throw new NotImplementedException(
-      'La vérification If-Match n’est pas encore raccordée.',
-    );
+    if (!matchesIfMatch(ifMatch, currentEtag)) {
+      throw new HttpException(
+        'Le seuil a été modifié depuis sa lecture.',
+        HttpStatus.PRECONDITION_FAILED,
+      );
+    }
   }
 }

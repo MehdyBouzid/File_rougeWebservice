@@ -13,6 +13,10 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Response } from 'express';
+import {
+  createEtag,
+  matchesIfNoneMatch,
+} from '../../../common/cache/etag.util';
 import { CreateThresholdDto } from '../dto/create-threshold.dto';
 import type {
   ThresholdDto,
@@ -41,17 +45,27 @@ export class ThresholdsController {
   }
 
   @Get(':seuilId')
-  getPatientThreshold(
+  async getPatientThreshold(
     @Req() request: AuthenticatedThresholdRequest,
     @Param('patientId') patientId: string,
     @Param('seuilId') seuilId: string,
-  ): Promise<ThresholdDto> {
-    // If-None-Match et l’ETag restent à raccorder avant l’ouverture des routes.
-    return this.thresholdsService.getPatientThreshold(
+    @Headers('if-none-match') ifNoneMatch: string | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<ThresholdDto | undefined> {
+    const threshold = await this.thresholdsService.getPatientThreshold(
       request.user.caregiverId,
       patientId,
       seuilId,
     );
+    const etag = createEtag(threshold);
+    response.setHeader('ETag', etag);
+
+    if (matchesIfNoneMatch(ifNoneMatch, etag)) {
+      response.status(HttpStatus.NOT_MODIFIED);
+      return;
+    }
+
+    return threshold;
   }
 
   @Post()
@@ -67,6 +81,7 @@ export class ThresholdsController {
       patientId,
       dto,
     );
+    response.setHeader('ETag', createEtag(threshold));
     response.setHeader(
       'Location',
       `/patients/${encodeURIComponent(patientId)}/seuils/${encodeURIComponent(threshold.seuilId)}`,
@@ -75,20 +90,22 @@ export class ThresholdsController {
   }
 
   @Patch(':seuilId')
-  updatePatientThreshold(
+  async updatePatientThreshold(
     @Req() request: AuthenticatedThresholdRequest,
     @Param('patientId') patientId: string,
     @Param('seuilId') seuilId: string,
     @Body() body: unknown,
     @Headers('if-match') ifMatch: string | undefined,
+    @Res({ passthrough: true }) response: Response,
   ): Promise<ThresholdDto> {
-    // Le Service refuse l’écriture tant que le contrôle If-Match n’est pas raccordé.
-    return this.thresholdsService.updatePatientThreshold(
+    const threshold = await this.thresholdsService.updatePatientThreshold(
       request.user.caregiverId,
       patientId,
       seuilId,
       body,
       ifMatch,
     );
+    response.setHeader('ETag', createEtag(threshold));
+    return threshold;
   }
 }

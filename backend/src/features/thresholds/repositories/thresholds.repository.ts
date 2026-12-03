@@ -59,7 +59,7 @@ export class ThresholdsRepository {
   ): Promise<Threshold> {
     const repository = manager.getRepository(Threshold);
     const { idSeuil } = await repository.save(data);
-    // Relire les NUMERIC arrondis par PostgreSQL avant de construire la réponse et son futur ETag.
+    // Relire les NUMERIC arrondis par PostgreSQL avant de construire la réponse et son ETag.
     return repository.findOneByOrFail({ idSeuil });
   }
 }
