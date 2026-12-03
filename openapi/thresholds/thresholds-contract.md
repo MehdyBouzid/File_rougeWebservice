@@ -2,7 +2,7 @@
 
 Un seuil définit les limites d’un type de mesure pour un patient. Le soignant consulte ces limites, les adapte ou désactive un seuil sans le supprimer.
 
-Les routes restent à implémenter. Sources : [opérations seuils](paths/seuils.yaml), [schémas JSON](components/schemas/schemas.yaml) et [contrat du cache](../cache/cache-contract.md).
+Les routes sont déclarées, mais fermées par défaut en `401` tant que JWT et le cache HTTP ne sont pas raccordés. Le Service implémente les règles métier ; les réponses conditionnelles ne sont pas encore opérationnelles. Sources : [opérations seuils](paths/seuils.yaml), [schémas JSON](components/schemas/schemas.yaml) et [contrat du cache](../cache/cache-contract.md).
 
 ## Vue d’ensemble
 
@@ -15,14 +15,14 @@ PATCH /patients/{patientId}/seuils/{seuilId} → modifier ou désactiver : 200 +
 
 Les quatre opérations exigent le scope soignant et le suivi du patient. Une authentification absente ou invalide donne `401` ; un rôle ou scope insuffisant donne `403`. Un patient inexistant ou non suivi donne `404`.
 
-Le contrôle du consentement reste à valider pour ces routes. Les succès avec un corps utilisent `application/json` ; les erreurs utilisent `application/problem+json`.
+Un consentement `ACTIF` du patient envers ce soignant est obligatoire pour les quatre routes ; sinon `404`. Le PATCH vérifie cet accès dans sa transaction. Les succès avec un corps utilisent `application/json` ; les erreurs utilisent `application/problem+json`.
 
 ## Règles communes
 
 - `typeMesure` vaut `FREQUENCE_CARDIAQUE`, `SPO2` ou `PAS`, enum commune aux alertes. `PAS` désigne les pas depuis le relevé précédent.
 - `valeurMin <= valeurMax` : l’égalité est autorisée.
 - Un seul seuil **actif** est autorisé par patient et type.
-- Désactiver conserve le seuil dans l’historique.
+- Désactiver conserve le seuil dans l’historique ; plusieurs seuils inactifs du même type sont autorisés.
 
 Les identifiants des exemples sont illustratifs et ne fixent pas leur format API.
 
@@ -35,7 +35,7 @@ GET /patients/patient-001/seuils HTTP/1.1
 Authorization: Bearer <jeton>
 ```
 
-Chaque élément correspond à `Threshold`, décrit ci-dessous. L’enveloppe `ThresholdList` reste ouverte : aucun exemple de liste complète n’est imposé. Cette route n’a pas d’`ETag`.
+Chaque élément correspond à `Threshold`, décrit ci-dessous. La réponse est un objet `{ "items": [...] }`, sans pagination, contenant les seuils actifs et inactifs. Cette route n’a pas d’`ETag`.
 
 **Réponses :** `200` pour la liste ; `401`, `403` et `404` selon les règles d’accès communes.
 
@@ -181,22 +181,21 @@ BEGIN
 COMMIT                → renvoyer le JSON et son ETag
 ```
 
-Le mécanisme prévu utilise `READ COMMITTED`. Une écriture concurrente attend le verrou, puis relit l’état validé. Cette logique de Service reste à développer.
+Le mécanisme prévu utilise `READ COMMITTED`. Une écriture concurrente attend le verrou, puis relit l’état validé. Cette transaction est implémentée dans le Service. La vérification d’`If-Match` reste à raccorder : le Service la placera sur l’état verrouillé, avant toute validation du corps et écriture. En attendant, le PATCH refuse l’écriture avec une exception technique `501` ; ce n’est pas un nouveau comportement contractuel à exposer. Le Guard maintient toutes les routes fermées en `401`.
 
-Le verrou d’une ligne ne protège pas deux seuils différents. L’index unique partiel `uq_seuil_actif_patient_type` garantit donc l’unicité sur `(id_patient, type_mesure) WHERE actif`. Une violation PostgreSQL `23505` devra être traduite en `409`.
+Le verrou d’une ligne ne protège pas deux seuils différents. L’index unique partiel `uq_seuil_actif_patient_type` garantit donc l’unicité sur `(id_patient, type_mesure) WHERE actif`. Le Service traduit une violation PostgreSQL `23505` en `409`.
 
 Le SQL de la table, des contrôles de bornes et de l’index existe dans [CreateThresholds](../../backend/src/persistence/migrations/1794929035069-CreateThresholds.ts). Cela ne prouve pas que la migration a été appliquée sur chaque poste, ni que le PATCH ou le cache HTTP fonctionne.
 
 ## Points à valider
 
-- Enveloppe de liste, types et formats des identifiants, unités et bornes numériques.
+- Types et formats des identifiants, unités et bornes numériques métier. Les colonnes `NUMERIC(6, 2)` existantes arrondissent les valeurs enregistrées ; une capacité de stockage dépassée est refusée en `400`.
 - Algorithme de l’`ETag`, sérialisation canonique et traitement de `If-Match: *`. L’`ETag` de collection n’est pas retenu.
-- Consentement sur les seuils et contrôle dans la même transaction ; s’il est exigé, son absence donne `404`.
-- Déclenchement d’une alerte aux bornes et modalités d’application de `actif` ; conserver plusieurs seuils inactifs du même type reste à préciser dans la conception.
+- Déclenchement d’une alerte aux bornes et modalités d’application de `actif`.
 - Modalités [OAuth/JWT](../security/components/security.yaml).
 
-**Écart à arbitrer :** le consentement reste ouvert malgré l’exigence du sujet.
+Les [décisions d’accès, de liste et d’historique](../../docs/design.md#seuils--accès-et-historique) sont validées.
 
-**Ordre contractuel retenu :** `401 → 403 → 404 → 428 → 412 → 400 ou 409`. Le raccordement de la validation et des préconditions devra le respecter ; il n’est pas prouvé par les tests actuels. Voir la [revue HTTP](../../docs/api-review.md#patch-patientspatientidseuilsseuilid).
+**Ordre contractuel retenu :** `401 → 403 → 404 → 428 → 412 → 400 ou 409`. Le Service diffère la validation du corps du PATCH après le contrôle des préconditions. Le raccordement du cache reste nécessaire pour vérifier les échanges HTTP réels. Voir la [revue HTTP](../../docs/api-review.md#patch-patientspatientidseuilsseuilid).
 
 Prism ne vérifie ni la comparaison des bornes, ni la persistance, ni les conflits.

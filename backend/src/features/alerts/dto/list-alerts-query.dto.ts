@@ -14,6 +14,9 @@ import {
 } from '../../../common/validation/validation.utils';
 import { AlertStatus } from '../entities/alert.entity';
 
+const MAX_SIZE = 100;
+const MAX_PAGE = Math.floor(Number.MAX_SAFE_INTEGER / MAX_SIZE);
+
 export class ListAlertsQueryDto {
   @IsOptional()
   @IsString()
@@ -38,12 +41,13 @@ export class ListAlertsQueryDto {
   @Transform(toStrictQueryInt)
   @IsInt()
   @Min(0)
+  @Max(MAX_PAGE)
   page?: number;
 
   @IsOptional()
   @Transform(toStrictQueryInt)
   @IsInt()
   @Min(1)
-  @Max(100)
+  @Max(MAX_SIZE)
   size?: number;
 }

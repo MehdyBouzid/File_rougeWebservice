@@ -1,17 +1,25 @@
 import { randomUUID } from 'node:crypto';
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import {
+  DataSource,
+  type DeepPartial,
+  type EntityManager,
+  QueryFailedError,
+} from 'typeorm';
 import { buildPaginationLinks } from '../../../common/http/pagination.util';
 import {
   isUuid,
   parseAndValidateDateRange,
 } from '../../../common/validation/validation.utils';
-import { AlertsService } from '../../alerts/services/alerts.service';
+import {
+  AlertsService,
+  type ThresholdEvaluationResult,
+} from '../../alerts/services/alerts.service';
 import { CaregiversService } from '../../caregivers/services/caregivers.service';
 import type { ListMeasurementsQueryDto } from '../dto/list-measurements-query.dto';
 import type { MeasurementBatchDto } from '../dto/measurement-batch.dto';
@@ -19,25 +27,13 @@ import type {
   BatchReceiptDto,
   MeasurementPageDto,
 } from '../dto/measurement-response.dto';
-import { MeasurementBatch } from '../entities/measurement-batch.entity';
-import { Measurement } from '../entities/measurement.entity';
-
-function isUniqueViolationError(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null) {
-    return false;
-  }
-  const candidate = error as {
-    code?: unknown;
-    driverError?: { code?: unknown };
-  };
-  return candidate.code === '23505' || candidate.driverError?.code === '23505';
-}
+import type { Measurement } from '../entities/measurement.entity';
+import { MeasurementsRepository } from '../repositories/measurements.repository';
 
 @Injectable()
 export class MeasurementsService {
   constructor(
-    @InjectRepository(Measurement)
-    private readonly measurementsRepository: Repository<Measurement>,
+    private readonly measurementsRepository: MeasurementsRepository,
     private readonly dataSource: DataSource,
     private readonly caregiversService: CaregiversService,
     private readonly alertsService: AlertsService,
@@ -48,165 +44,151 @@ export class MeasurementsService {
       throw new NotFoundException('Patient introuvable.');
     }
 
-    const { receipt, alertResult } = await this.dataSource.transaction(
-      async (manager) => {
-        const patientRows: Array<{ id_patient: string }> = await manager.query(
-          `
-            SELECT id_patient
-            FROM public.patient
-            WHERE id_patient = $1
-            LIMIT 1
-          `,
-          [dto.patientId],
-        );
-
-        if (patientRows.length === 0) {
-          throw new NotFoundException('Patient introuvable.');
-        }
-
-        try {
-          await manager.getRepository(MeasurementBatch).insert({
-            batchId: dto.batchId,
-            idPatient: dto.patientId,
-          });
-        } catch (error) {
-          if (isUniqueViolationError(error)) {
-            throw new ConflictException(
-              'Ce lot de mesures a déjà été enregistré.',
-            );
-          }
-          throw error;
-        }
-
-        const measurementRepo = manager.getRepository(Measurement);
-        const entities = dto.measurements.map((item) =>
-          measurementRepo.create({
-            idMesure: randomUUID(),
-            horodatage: new Date(item.horodatage),
-            frequenceCardiaque: item.frequenceCardiaque,
-            spo2: item.spo2,
-            pas: item.pas,
-            idPatient: dto.patientId,
-          }),
-        );
-
-        const savedMeasurements = await measurementRepo.save(entities);
-
-        const evaluation =
-          await this.alertsService.evaluateMeasurementsAndCreateAlerts(
-            manager,
-            dto.patientId,
-            savedMeasurements,
+    // Lot, mesures, évaluation des seuils et alertes partagent une transaction :
+    // tout est enregistré, ou rien.
+    const alertResult = await this.dataSource
+      .transaction((manager) =>
+        this.saveBatchAndEvaluateThresholds(manager, dto),
+      )
+      .catch((error: unknown) => {
+        if (
+          error instanceof QueryFailedError &&
+          (error.driverError as { code?: string }).code === '22003'
+        ) {
+          throw new BadRequestException(
+            'Une valeur dépasse la capacité de stockage des mesures.',
           );
+        }
+        throw error;
+      });
 
-        return {
-          receipt: {
-            batchId: dto.batchId,
-            patientId: dto.patientId,
-            count: savedMeasurements.length,
-          } satisfies BatchReceiptDto,
-          alertResult: evaluation,
-        };
-      },
+    // Après le commit : aucune notification ne part pour un lot annulé.
+    this.alertsService.notifyCaregiversOfNewAlerts(
+      alertResult.recipientCaregiverIds,
+      alertResult.createdAlertIds.length,
     );
 
-    if (alertResult.createdAlertIds.length > 0) {
-      this.alertsService.notifyCaregiversOfNewAlerts(
-        alertResult.recipientCaregiverIds,
-        alertResult.createdAlertIds.length,
-      );
-    }
-
-    return receipt;
+    return {
+      batchId: dto.batchId,
+      patientId: dto.patientId,
+      count: dto.measurements.length,
+    };
   }
 
   async listPatientMeasurements(
+    caregiverId: string,
     patientId: string,
     query: ListMeasurementsQueryDto,
-    caregiverId?: string,
   ): Promise<MeasurementPageDto> {
+    // Patient inexistant, non suivi ou sans consentement actif : même 404 (BOLA).
+    // Les accès sont contrôlés avant la période (voir docs/api.md).
+    if (
+      !isUuid(patientId) ||
+      !(await this.caregiversService.hasAccessToPatient(caregiverId, patientId))
+    ) {
+      throw new NotFoundException('Patient introuvable.');
+    }
+
     const { start, end } = parseAndValidateDateRange(
       query.startDate,
       query.endDate,
     );
-
-    if (!isUuid(patientId)) {
-      throw new NotFoundException('Patient introuvable.');
-    }
-
-    if (caregiverId !== undefined) {
-      const hasAccess = await this.caregiversService.hasAccessToPatient(
-        caregiverId,
-        patientId,
-        { requireConsent: true },
-      );
-      if (!hasAccess) {
-        throw new NotFoundException('Patient introuvable.');
-      }
-    } else {
-      const patientRows: Array<{ id_patient: string }> =
-        await this.dataSource.query(
-          `
-            SELECT id_patient
-            FROM public.patient
-            WHERE id_patient = $1
-            LIMIT 1
-          `,
-          [patientId],
-        );
-      if (patientRows.length === 0) {
-        throw new NotFoundException('Patient introuvable.');
-      }
-    }
-
     const page = query.page ?? 0;
     const size = query.size ?? 50;
 
-    const qb = this.measurementsRepository
-      .createQueryBuilder('m')
-      .where('m.idPatient = :patientId', { patientId });
-
-    if (start) {
-      qb.andWhere('m.horodatage >= :start', { start });
-    }
-    if (end) {
-      qb.andWhere('m.horodatage <= :end', { end });
-    }
-
-    const [rows, totalItems] = await qb
-      .orderBy('m.horodatage', 'DESC')
-      .addOrderBy('m.idMesure', 'ASC')
-      .skip(page * size)
-      .take(size)
-      .getManyAndCount();
-
-    const totalPages = totalItems === 0 ? 0 : Math.ceil(totalItems / size);
-    const links = buildPaginationLinks(
-      `/patients/${encodeURIComponent(patientId)}/measurements`,
-      page,
-      size,
-      totalPages,
-      {
-        startDate: query.startDate,
-        endDate: query.endDate,
-      },
-    );
+    const [measurements, totalItems] =
+      await this.measurementsRepository.listForPatient(
+        patientId,
+        start,
+        end,
+        page,
+        size,
+      );
+    const totalPages = Math.ceil(totalItems / size);
 
     return {
-      items: rows.map((row) => ({
-        horodatage:
-          row.horodatage instanceof Date
-            ? row.horodatage.toISOString()
-            : new Date(row.horodatage).toISOString(),
-        frequenceCardiaque: row.frequenceCardiaque,
-        spo2: row.spo2,
-        pas: row.pas,
+      items: measurements.map((measurement) => ({
+        horodatage: measurement.horodatage.toISOString(),
+        frequenceCardiaque: measurement.frequenceCardiaque,
+        spo2: measurement.spo2,
+        pas: measurement.pas,
       })),
       page,
       size,
       totalItems,
       totalPages,
-      links,
+      links: buildPaginationLinks(
+        `/patients/${encodeURIComponent(patientId)}/measurements`,
+        page,
+        size,
+        totalPages,
+        { startDate: query.startDate, endDate: query.endDate },
+      ),
     };
+  }
+
+  // Corps de la transaction d'ingestion : chaque étape lit le résultat de la précédente.
+  private async saveBatchAndEvaluateThresholds(
+    manager: EntityManager,
+    dto: MeasurementBatchDto,
+  ): Promise<ThresholdEvaluationResult> {
+    const patientExists = await this.measurementsRepository.patientExists(
+      manager,
+      dto.patientId,
+    );
+    if (!patientExists) {
+      throw new NotFoundException('Patient introuvable.');
+    }
+
+    await this.registerBatch(manager, dto);
+
+    // Chaque relevé est rattaché au patient du lot.
+    const newMeasurements: DeepPartial<Measurement>[] = [];
+    for (const item of dto.measurements) {
+      newMeasurements.push({
+        idMesure: randomUUID(),
+        idPatient: dto.patientId,
+        horodatage: new Date(item.horodatage),
+        frequenceCardiaque: item.frequenceCardiaque,
+        spo2: item.spo2,
+        pas: item.pas,
+      });
+    }
+    const savedMeasurements = await this.measurementsRepository.saveAll(
+      manager,
+      newMeasurements,
+    );
+
+    return this.alertsService.evaluateMeasurementsAndCreateAlerts(
+      manager,
+      dto.patientId,
+      savedMeasurements,
+    );
+  }
+
+  // Un batchId déjà reçu est refusé, même avec un contenu identique : la clé primaire du lot
+  // le garantit, y compris pour deux envois simultanés.
+  private async registerBatch(
+    manager: EntityManager,
+    dto: MeasurementBatchDto,
+  ): Promise<void> {
+    try {
+      await this.measurementsRepository.registerBatch(
+        manager,
+        dto.batchId,
+        dto.patientId,
+      );
+    } catch (error) {
+      if (this.isUniqueViolation(error)) {
+        throw new ConflictException('Ce lot de mesures a déjà été enregistré.');
+      }
+      throw error;
+    }
+  }
+
+  private isUniqueViolation(error: unknown): boolean {
+    if (!(error instanceof QueryFailedError)) return false;
+    const { code } = error.driverError as { code?: string };
+    return code === '23505';
   }
 }

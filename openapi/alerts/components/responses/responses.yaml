@@ -11,14 +11,14 @@ AlertNotFound:
           $ref: ../../../common/components/examples/examples.yaml#/NotFound
 listAlerts200:
   description: Les alertes des patients suivis sont récupérées selon les filtres et la pagination
-    demandés. Chaque élément est décrit par AlertSummary ; l’enveloppe paginée reste ouverte.
+    demandés. Chaque élément de items est décrit par AlertSummary.
   content:
     application/json:
       schema:
         $ref: ../schemas/schemas.yaml#/AlertPage
 listAlerts400:
-  description: Les filtres ou les paramètres de pagination sont invalides ; la taille maximale
-    documentée est de 100 alertes.
+  description: Les filtres ou les paramètres de pagination sont invalides ; size doit être compris
+    entre 1 et 100.
   content:
     application/problem+json:
       schema:

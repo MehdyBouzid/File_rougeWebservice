@@ -38,6 +38,8 @@ Le MCD, réalisé avec Mocodo, comporte **6 entités et 8 associations**. Aucune
 - [MLD : tables et relations](images/Sch%C3%A9ma%20relationnel%20MLD%20%E2%80%94%20Veillo.png).
 - [MPD : colonnes et types PostgreSQL](images/Sch%C3%A9ma%20MPD%20relationnel%20Veillo.png).
 
+**Précision des types temporels du MPD :** `MESURE.horodatage` et `ALERTE.horodatage` utilisent `TIMESTAMP WITH TIME ZONE` (instants). `CONSENTEMENT.date_debut` et `date_fin` utilisent `TIMESTAMP WITHOUT TIME ZONE`, avec la convention UTC du projet. `PATIENT.date_naissance` reste de type `DATE`. Ces précisions explicitent les migrations et Entities existantes, sans changer les colonnes ni les relations.
+
 Ces modèles décrivent la conception. L’existence des tables sur un poste se vérifie dans PostgreSQL et dans l’historique des migrations.
 
 ### Relations entre les données
@@ -170,7 +172,7 @@ flowchart TD
     ALE -.->|"patientId<br/>retourné et filtrable"| PAT
     ALE -.->|"valeur mesurée<br/>retournée, sans id"| MES
     ALE -.->|"valeur du seuil<br/>retournée, sans id"| SEU
-    CON -.->|"id du soignant<br/>concerné retourné"| SOI
+    CON -.->|"identité minimale<br/>du soignant retournée"| SOI
 
     %% Légende
     subgraph LEG["Légende"]
@@ -194,13 +196,109 @@ L’API devra appliquer les règles suivantes, que le MCD ne suffit pas à expri
 - **Mesures :** recevoir les lots du simulateur et associer chaque mesure au patient concerné. Une mesure regroupe fréquence cardiaque, SpO₂, nombre de pas et horodatage.
 - **Seuils :** comparer les mesures aux seuils applicables du même patient. Un seul seuil actif est autorisé par patient et type de mesure. La création ou l’activation est refusée si un autre seuil actif du même type existe déjà ; la désactivation conserve le seuil.
 - **Alertes :** créer une alerte `ACTIVE` lorsqu’une mesure dépasse un seuil applicable. L’alerte est liée à cette mesure et à ce seuil, qui doivent appartenir au même patient. Une mesure peut déclencher plusieurs alertes. Le soignant peut passer le statut à `TRAITEE` ; une alerte traitée reste dans l’historique et ne peut pas être réactivée.
-- **Destinataires :** prévenir les soignants concernés par notification push, avec un message générique sans donnée de santé, selon [api.md](api.md#notifications-des-alertes). Les critères de sélection des destinataires restent à préciser.
+- **Destinataires :** prévenir les soignants concernés par notification push, avec un message générique sans donnée de santé, selon [api.md](api.md#notifications-des-alertes). Seuls les soignants qui suivent le patient et disposent d’un consentement actif de ce patient à l’instant de création de l’alerte peuvent être sélectionnés. Cette règle limite la diffusion aux soignants autorisés.
 - **Consentement :** relier un patient et un soignant et vérifier sa validité lors des consultations concernées. Son retrait empêche immédiatement les accès concernés.
 - **Accès aux mesures :** un soignant doit posséder les droits nécessaires, suivre le patient et disposer d’un consentement valide de ce patient.
 
+### Contrat des mesures
+
+Chaque relevé contient obligatoirement `horodatage`, `frequenceCardiaque`, `spo2` et `pas`, sans valeur `null`. Les trois mesures sont des entiers, avec des bornes inclusives :
+
+- `frequenceCardiaque` : de `0` à `32767`.
+- `spo2` : de `0` à `100`.
+- `pas` : de `0` à `2147483647`, depuis le relevé précédent.
+
+Zéro est accepté pour chaque mesure ; il ne signifie pas une donnée absente. Les maxima `32767` et `2147483647` sont des capacités PostgreSQL. La non-négativité et la borne SpO₂ à `100` reprennent les validations et contraintes SQL existantes, sans ajouter de règle médicale.
+
+Le lot exige `patientId` et `batchId` sous forme de chaînes non vides, ainsi qu’un tableau `measurements` non vide. `batchId` est limité à 255 caractères (`VARCHAR(255)`), sans format UUID imposé. Les propriétés inconnues sont refusées dans le lot et dans chaque relevé. Aucun nettoyage automatique des chaînes n’est ajouté.
+
+**Justification :** aligner les échanges sur les DTO et le stockage existants évite qu’un lot déclaré conforme soit rejeté pour une contrainte non documentée. Les routes et l’atomicité du lot sont conservées.
+
+### Représentation des patients
+
+La liste et le détail utilisent un seul DTO de sortie `Patient`, contenant uniquement `patientId`, `nom`, `prenom` et `dateNaissance`. La date de naissance aide le soignant à identifier le patient et à contextualiser son suivi.
+
+Cette représentation commune simplifie l’implémentation et limite les données exposées aux informations nécessaires. Le backend construit explicitement le DTO ; il ne renvoie ni l’Entity ni ses relations. La liste suit la [pagination des collections](#pagination-des-collections).
+
+Les quatre propriétés sont obligatoires dans le JSON, même lorsque leur valeur est `null` :
+
+- `patientId` : chaîne au format UUID, non nullable. Ce format concerne uniquement `Patient.patientId`, sans modifier le schéma `Identifier` partagé ni `batchId`.
+- `nom` et `prenom` : chaînes de 100 caractères maximum ou `null`.
+- `dateNaissance` : chaîne au format `date` (`YYYY-MM-DD`) ou `null`.
+
+Ces contraintes alignent le contrat sur les types PostgreSQL du MPD, de la migration et de l’Entity : `UUID`, `VARCHAR(100)` et `DATE`. Aucune contrainte de nom non vide, d’âge ou de date passée n’est ajoutée.
+
+### Représentation des consentements
+
+La liste des consentements du patient connecté est un objet contenant un tableau `items`, sans pagination. Chaque élément contient obligatoirement :
+
+| Propriété | Contenu |
+|---|---|
+| `consentId` | Identifiant du consentement. |
+| `soignant` | Objet limité à `soignantId`, `nom` et `prenom` ; le nom et le prénom acceptent `null`. |
+| `dateDebut` | Début de validité. |
+| `dateFin` | Fin de validité ou retrait. |
+| `etat` | État du consentement. |
+
+Aucune autre propriété n’est admise dans un consentement ni dans `soignant`. Le Repository Consentement lit les données reliées, puis le backend construit explicitement le DTO de sortie, sans renvoyer l’Entity.
+
+**Justification :** l’identité minimale permet au patient d’identifier la personne concernée avant de retirer son consentement. Cette représentation imbriquée n’expose pas le profil complet du soignant : ni e-mail, ni spécialité, ni autres relations, et aucun endpoint Soignant n’est ajouté.
+
+Les dates sont des chaînes ISO 8601 UTC (format `date-time`) ou `null`. Les colonnes `TIMESTAMP WITHOUT TIME ZONE` existantes suivent la convention UTC, sans modification du MPD.
+
+- **État calculé :** `ACTIF` si `dateDebut` est renseignée et atteinte, et si `dateFin` est absente ou strictement future ; `INACTIF` sinon. À l’instant exact de fin, le consentement est inactif. Aucune colonne `etat` n’est ajoutée.
+- **Retrait :** conserver la ligne et enregistrer l’instant courant UTC dans `dateFin`, puis répondre `204` sans corps. Une fin future est ramenée à maintenant ; une fin déjà passée ou égale à maintenant n’est pas modifiée, même lors d’un nouvel appel. Le verrou transactionnel préserve cette date face aux retraits concurrents.
+- **Retrait et écritures du soignant :** la création ou la modification d’un seuil et l’acquittement d’une alerte verrouillent les consentements actifs candidats du couple, dans leur transaction. Leur validité est réévaluée après l’attente du verrou ; un consentement retiré ou expiré ne permet plus l’écriture (`404` si aucun autre n’est actif). Si l’écriture a déjà acquis ses verrous, le retrait attend sa fin. Plusieurs consentements actifs sont admis et un seul encore valide suffit à fonder l’accès. Les lectures n’ont pas besoin de ce verrou.
+- **Lectures Patients :** `GET /patients` et `GET /patients/{patientId}` exigent à la fois le suivi et un consentement actif pour ce même couple patient–soignant. Le filtre précède pagination et comptage ; un détail inaccessible donne `404`.
+
+**Justification :** une règle temporelle commune évite un état stocké qui pourrait devenir obsolète. La conservation de la date de fin rend le retrait répétable sans effacer sa trace. `INACTIF` ne distingue pas expiration, retrait et début non atteint : le modèle ne les sépare pas.
+
+### Seuils : accès et historique
+
+- **Liste :** `{ "items": [...] }`, sans pagination, avec les seuils actifs et inactifs du patient.
+- **Accès :** les quatre opérations exigent le suivi du patient et un consentement `ACTIF` pour le même couple patient–soignant. Sans accès, répondre `404`. Les écritures le vérifient dans leur transaction et verrouillent le consentement (voir [Retrait et écritures du soignant](#représentation-des-consentements)).
+- **Historique :** plusieurs seuils inactifs du même type sont autorisés pour un patient ; un seul peut être actif, selon l’index unique partiel existant.
+
+**Justification :** une liste simple suffit pour consulter la configuration du patient. La même règle d’accès protège lecture et écriture. Conserver les seuils inactifs préserve l’historique sans modifier le modèle de données.
+
+### Pagination des collections
+
+Les listes des patients, des mesures et des alertes partagent la même structure JSON, dont toutes les propriétés sont obligatoires :
+
+| Propriété | Contenu |
+|---|---|
+| `items` | Éléments de la page : `Patient`, `Measurement` ou `AlertSummary`. |
+| `page` | Numéro de la page demandée, à partir de `0` (valeur par défaut). |
+| `size` | Taille de page demandée : entre `1` et `100`, `50` par défaut. |
+| `totalItems` | Nombre d’éléments accessibles correspondant aux filtres. |
+| `totalPages` | Nombre de pages ; `0` si aucun élément ne correspond. |
+| `links` | URL relatives `self`, `next` et `prev`. |
+
+- **Pagination par offset :** l’API saute `page × size` éléments, puis lit au plus `size` éléments.
+- **Liens :** ils conservent les filtres actifs. `next` et `prev` valent `null` lorsqu’aucune page correspondante n’existe. Au-delà de la dernière page, `items` est vide et `prev` désigne la dernière page existante.
+- **Accès :** le filtrage des données accessibles précède la pagination et le comptage. Les totaux ne doivent jamais révéler un objet hors périmètre.
+
+**Justification :** ce format et son [générateur de liens](../backend/src/common/http/pagination.util.ts) existaient déjà pour les mesures et les alertes. Les trois collections restent cohérentes sans réécriture, le client reçoit des liens prêts à suivre et l’offset permet d’atteindre directement une page. En contrepartie, une donnée ajoutée entre deux lectures peut décaler les éléments d’une page à l’autre.
+
+Cette décision ne s’applique pas aux listes des consentements et des seuils.
+
+### Tri des collections paginées
+
+L’ordre est fixe, sans paramètre de tri dans l’API :
+
+| Collection | Ordre |
+|---|---|
+| Patients | `nom` croissant, puis `prenom` croissant, puis `patientId` croissant. Les noms et prénoms `null` sont placés en dernier. |
+| Mesures | `horodatage` décroissant, puis identifiant de la mesure croissant. |
+| Alertes | `horodatage` décroissant, puis `alertId` croissant. |
+
+**Justification :** l’ordre alphabétique permet au soignant de parcourir la liste de ses patients. Les mesures et alertes les plus récentes apparaissent en premier, selon le tri déjà implémenté. L’identifiant en dernier critère départage les égalités et garde un ordre stable entre les pages.
+
+Aucun classement personnalisé des accents et des majuscules n’est ajouté : leur ordre dépend de la configuration PostgreSQL.
+
 ### Cache HTTP des seuils : décisions retenues
 
-Ces décisions sont retenues dans le contrat ; le cache et les routes Seuils restent à implémenter. Le [contrat du cache](../openapi/cache/cache-contract.md) détaille les échanges.
+Ces décisions sont retenues dans le contrat. Les routes et la logique métier Seuils sont préparées ; le cache HTTP reste à raccorder avant leur ouverture. Le [contrat du cache](../openapi/cache/cache-contract.md) détaille les échanges.
 
 - **Périmètre :** le `GET` individuel, le `POST` et le `PATCH` d’un seuil renvoient un `ETag`. La liste des seuils n’en a pas pour l’instant.
 - **Validateur :** `ETag` fort calculé depuis la représentation, sans colonne de version.
@@ -238,19 +336,20 @@ Les points suivants restent ouverts ; ils ne constituent pas des décisions vali
 
 ### Consentements
 
-- Préciser les conditions de validité des dates et la possibilité d’un consentement sans `date_fin`.
-- Déterminer si un patient peut renouveler un consentement après son retrait ou en avoir plusieurs pour un même soignant.
+- Définir les modalités de renouvellement d’un consentement après son retrait ; plusieurs consentements actifs pour un même couple sont déjà admis.
 
 ### Périmètre du contrôle du consentement
 
 La comparaison des contrats fait apparaître les situations suivantes :
 
-- **Contrôle explicite :** `GET /patients/{patientId}/measurements` et `GET /alerts/{alertId}` vérifient le consentement valide, en plus du suivi et des autorisations.
-- **Contrôle non précisé :** les listes et détails des patients, la liste des alertes et les deux GET des seuils laissent encore ce contrôle ouvert.
+- **Contrôle explicite :** `GET /patients`, `GET /patients/{patientId}`, `GET /patients/{patientId}/measurements`, `GET /alerts/{alertId}` et les quatre opérations Seuils vérifient le consentement valide, en plus du suivi et des autorisations.
+- **Contrôle non précisé :** la liste des alertes laisse encore ce contrôle ouvert.
 - **Consentements du patient connecté :** `GET /patients/me/consents` repose sur son authentification pour retrouver ses propres consentements, sans contrôle d’un consentement accordé à un soignant.
-- **Actions du soignant :** le consentement n’est pas explicité pour `PATCH /alerts/{alertId}` ni pour la création et la modification des seuils. Son application à ces actions reste à décider.
+- **Actions du soignant :** le consentement n’est pas explicité pour `PATCH /alerts/{alertId}`. Son application à cette action reste à décider.
 
 Là où il est exigé : absence ou retrait → `404` en accès direct, exclusion d’une collection.
+
+**État du code :** toutes les ressources appliquent la règle de consentement actif validée (`dateDebut` vide → `INACTIF`, instant UTC). Les trois routes Alertes l’exigent déjà, sur la liste comme sur le PATCH : ce choix suit le principe du consentement à chaque accès, mais il reste à valider.
 
 **Écart à arbitrer :** le sujet exige le consentement à chaque accès concerné, mais plusieurs contrats le laissent conditionnel. Le PATCH d’alerte retourne notamment le même détail que le GET protégé. Ces passages ne constituent pas une autorisation d’accès sans consentement ; les contrats restent à harmoniser, sans modifier leurs droits ici.
 
@@ -261,18 +360,17 @@ Les [décisions retenues](#cache-http-des-seuils--décisions-retenues) sont dans
 - l’algorithme de l’`ETag` et la sérialisation canonique, dont la normalisation des nombres ;
 - le traitement de `If-Match: *` et des en-têtes mal formés ;
 - la politique `Cache-Control`, qui doit tenir compte du retrait du consentement ;
-- le contrôle du consentement, y compris dans la transaction du `PATCH` ;
 - les solutions techniques pour l’`ETag` ajouté par défaut par Express et pour l’ordre des erreurs face au `ValidationPipe`, décrits dans le [guide d’implémentation](../backend/src/common/cache/cache-implementation.md#risques-à-traiter-avant-le-raccordement).
 
 ### Seuils
 
 - Confirmer si un dépassement correspond à une valeur hors de l’intervalle `valeur_min`–`valeur_max`.
-- Préciser les modalités d’application de `actif` lors de l’évaluation des mesures. L’unicité du seuil actif est retenue ; la possibilité de conserver plusieurs seuils inactifs pour un même patient et un même type reste à préciser.
+- Préciser les modalités d’application de `actif` lors de l’évaluation des mesures. L’unicité du seuil actif et la conservation de plusieurs seuils inactifs sont validées.
 
 ### Alertes
 
-- Choisir les destinataires : tous les soignants qui suivent le patient, ou seulement ceux ayant un consentement valide ?
 - Confirmer si une alerte peut n’avoir aucun destinataire : `RECEVOIR` l’autorise, alors que le texte initial prévoyait « un ou plusieurs » soignants.
+- Harmoniser la représentation d’un nom absent : la liste des alertes renvoie actuellement une chaîne vide dans `nomPatient` et `prenomPatient`, alors que `Patient` renvoie `null`.
 - Préciser le contenu de `valeur_seuil`. Les statuts `ACTIVE` et `TRAITEE`, ainsi que la transition sans réactivation, sont définis dans [api.md](api.md).
 - **Acquittement individuel : incohérence à résoudre.** L’API décrit actuellement une mise à jour du statut commun de l’alerte. Un acquittement propre à chaque soignant avait aussi été envisagé, mais `statut` appartient à `ALERTE` et `RECEVOIR` n’a aucun attribut. Ce besoin individuel reste à trancher ; aucune solution ni modification du MCD n’est décidée ici.
 

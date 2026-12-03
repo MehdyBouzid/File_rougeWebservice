@@ -5,8 +5,8 @@ collection:
     operationId: listPatientThresholds
     summary: Consulter les seuils configurés pour surveiller les mesures d’un patient.
     description: Scope soignant requis (403 sinon). Le patient doit exister et être suivi par le
-      soignant ; sinon 404 (BOLA). Le contrôle du consentement reste à valider ; s’il est retenu,
-      son absence ou son retrait renvoie aussi 404.
+      soignant ; sinon 404 (BOLA). Un consentement ACTIF du patient envers ce soignant est également
+      obligatoire ; sinon 404.
     x-caller: soignant
     security:
       - bearerAuth:
@@ -31,8 +31,8 @@ collection:
     description: Un seul seuil actif est autorisé par patient et type de mesure. Le nouveau seuil est
       automatiquement actif. Les bornes doivent respecter valeurMin <= valeurMax ; le backend
       réalise cette comparaison. Scope soignant requis (403 sinon). Le patient doit exister et être
-      suivi par le soignant ; sinon 404 (BOLA, en écriture). Le contrôle du consentement reste à
-      valider ; s’il est retenu, son absence renvoie aussi 404.
+      suivi par le soignant ; sinon 404 (BOLA, en écriture). Un consentement ACTIF du patient envers ce soignant est également
+      obligatoire ; sinon 404.
     x-caller: soignant
     security:
       - bearerAuth:
@@ -68,8 +68,8 @@ item:
     operationId: getPatientThreshold
     summary: Consulter un seuil d’un patient et obtenir son ETag pour une modification conditionnelle.
     description: Scope soignant requis (403 sinon). Le patient doit exister et être suivi, et le seuil
-      doit lui appartenir ; sinon 404 (BOLA). Le contrôle du consentement reste à valider ; s’il est
-      retenu, son absence renvoie aussi 404. La réponse porte l’ETag à renvoyer dans If-Match pour
+      doit lui appartenir ; sinon 404 (BOLA). Un consentement ACTIF du patient envers ce soignant est également
+      obligatoire ; sinon 404. La réponse porte l’ETag à renvoyer dans If-Match pour
       le PATCH. Si If-None-Match correspond à l’état courant, la réponse est 304 sans corps ; cette
       précondition n’est évaluée que si la requête aurait abouti en 200.
     x-caller: soignant
@@ -101,8 +101,8 @@ item:
       conserve le seuil. Le backend vérifie valeurMin <= valeurMax sur l’état final, en combinant
       les modifications avec les valeurs conservées. Le corps doit être non vide. Scope soignant
       requis (403 sinon). Le patient doit exister et être suivi, et le seuil doit lui appartenir ;
-      sinon 404 (BOLA, en écriture), y compris pour un seuil d’un autre patient. Le contrôle du
-      consentement reste à valider ; s’il est retenu, son absence renvoie aussi 404. If-Match est
+      sinon 404 (BOLA, en écriture), y compris pour un seuil d’un autre patient. Un consentement ACTIF du patient envers ce soignant est obligatoire,
+      avec un contrôle dans la même transaction que la modification ; sinon 404. If-Match est
       exigé, absent il donne 428 ; ne correspondant plus à l’état courant, 412. Ordre des contrôles,
       401, 403, 404, 428, 412 (RFC 9110, les préconditions précèdent le traitement du contenu), puis
       400 et 409. Le backend devra vérifier l’ETag et écrire dans une même transaction.

@@ -2,7 +2,7 @@
 
 Une alerte signale le dépassement d’un seuil applicable. Elle est liée à une mesure et à un seuil **du même patient** ; une mesure peut déclencher plusieurs alertes.
 
-Ce guide décrit les échanges attendus. Sources : [opérations alertes](paths/alerts.yaml), [schémas JSON](components/schemas/schemas.yaml) et [règles métier](../../docs/design.md#6-règles-métier). Le [guide backend](../../backend/README.md) distingue les routes codées des contrôles restant à raccorder.
+Ce guide décrit les échanges attendus. Sources : [opérations alertes](paths/alerts.yaml), [schémas JSON](components/schemas/schemas.yaml) et [règles métier](../../docs/design.md#6-règles-métier). Le [guide backend](../../backend/README.md) distingue les routes codées des contrôles restant à raccorder. Les trois routes sont codées mais fermées en `401` par un Guard tant que JWT n’est pas raccordé ; elles exigent le suivi et un consentement actif.
 
 ```text
 dépassement → alerte ACTIVE → notification générique au soignant concerné
@@ -33,7 +33,7 @@ Tous les paramètres sont facultatifs :
 - `status` : `ACTIVE` ou `TRAITEE`. Le filtre s’appelle `status`, le champ JSON `statut`.
 - `startDate` et `endDate` : période.
 - `page` : entier à partir de `0`, défaut `0`.
-- `size` : entier, défaut `50`, maximum `100`.
+- `size` : entier de `1` à `100`, défaut `50` ; sinon, `400`.
 
 **Un élément `AlertSummary` :**
 
@@ -49,7 +49,9 @@ Tous les paramètres sont facultatifs :
 }
 ```
 
-Ces sept champs sont obligatoires. Ce JSON représente un élément, pas la réponse paginée complète : l’enveloppe `AlertPage` reste à définir. Les valeurs mesurée et de seuil sont réservées au détail.
+Ces sept champs sont obligatoires. Ce JSON représente un élément du tableau `items`. Les valeurs mesurée et de seuil sont réservées au détail.
+
+La réponse `AlertPage` suit la [pagination commune](../../docs/design.md#pagination-des-collections) : `items`, `page`, `size`, `totalItems`, `totalPages` et `links`. Les liens conservent les filtres actifs. Les alertes sont [triées](../../docs/design.md#tri-des-collections-paginées) de la plus récente à la plus ancienne, puis par `alertId` croissant.
 
 Un filtre ne donne aucun droit supplémentaire. Un `patientId` inexistant ou inaccessible renvoie une liste vide en `200`.
 
@@ -129,6 +131,8 @@ La réponse `200` reprend `AlertDetail` avec `statut: TRAITEE`. Le contrat modif
 
 ## Notifications
 
+Les destinataires sélectionnés doivent suivre le patient et disposer d’un consentement actif au moment de la création de l’alerte. Cette [règle validée](../../docs/design.md#6-règles-métier) s’applique à l’association `RECEVOIR`, sans ajouter d’endpoint.
+
 La [notification push prévue](../../docs/api.md#notifications-des-alertes) ne contient aucune donnée de santé. Le soignant la sélectionne puis consulte `GET /alerts/{alertId}`.
 
 Le webhook signé demandé par le sujet reste à définir, ainsi que son articulation avec le push : voir la [conception](../../docs/design.md#contrats-techniques).
@@ -136,11 +140,11 @@ Le webhook signé demandé par le sujet reste à définir, ainsi que son articul
 ## Points à valider
 
 - Interprétation de `valeurSeuil` et de `horodatage`, unités et bornes numériques.
-- Enveloppe et métadonnées de `AlertPage`, types d’identifiants et format des filtres de période.
+- Types d’identifiants et format des filtres de période.
 - Frontière entre statut invalide (`400`) et transition interdite (`409`).
 - Consentement sur la liste et le PATCH : s’il est exigé, son absence exclut l’alerte de la liste ou donne `404` en accès direct.
 - Acquittement individuel : aucun état par soignant n’est défini dans le contrat actuel.
-- Sélection des destinataires : `RECEVOIR` en permet plusieurs sans imposer lesquels notifier.
+- Nombre minimal de destinataires : `RECEVOIR` en autorise zéro ; ce minimum métier reste à confirmer.
 - Modalités [OAuth/JWT](../security/components/security.yaml).
 
 **Écart à arbitrer :** le PATCH renvoie le même détail que le GET protégé, alors que son contrôle du consentement reste ouvert. Voir la [conception](../../docs/design.md#périmètre-du-contrôle-du-consentement) ; aucun droit n’est changé dans ce guide.

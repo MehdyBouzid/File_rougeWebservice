@@ -62,9 +62,9 @@ Chaque ressource possède les emplacements suivants :
 | `services/` | Appliquer le métier, coordonner les accès et les transactions. | Ajouter un traitement ou regrouper des écritures qui doivent réussir ensemble. |
 | `dto/` | Décrire les données reçues et renvoyées. | Définir un échange ; utiliser `class-validator` pour valider les classes d’entrée. |
 | `entities/` | Relier les classes TypeORM aux tables PostgreSQL. | Représenter les données persistées selon le modèle et les migrations validés. |
-| `repositories/` | Accueillir un accès aux données personnalisé si nécessaire. | Isoler des requêtes spécifiques ; le repository standard TypeORM suffit par défaut. |
+| `repositories/` | Porter les requêtes, jointures, recherches et écritures TypeORM. | Isoler une requête hors du Service, avec le QueryBuilder lorsqu’il est pertinent. |
 
-Les Services actuels utilisent aussi `DataSource` pour du SQL paramétré et réalisent le mapping des réponses. Aucun Repository personnalisé ni mapper séparé n’est imposé.
+Chaque ressource métier a son Repository : le Service garde les règles, l’orchestration et les transactions (`DataSource.transaction`), sans écrire de SQL. Les méthodes transactionnelles du Repository reçoivent le `manager` du Service. Le mapping des réponses reste dans le Service ou dans le DTO.
 
 **DTO et Entity ont des rôles différents.** Une table ne définit pas automatiquement le JSON exposé. Un DTO ne contient pas de traitement métier ; une Entity ne définit ni route ni droit d’accès.
 

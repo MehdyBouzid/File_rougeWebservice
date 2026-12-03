@@ -5,9 +5,9 @@ collection:
     operationId: listPatients
     summary: Afficher les patients suivis par le soignant connecté.
     description: Scope soignant requis (403 sinon). La collection ne contient que les patients
-      accessibles au soignant connecté ; un patient non suivi n’apparaît jamais. Le contrôle du
-      consentement reste à valider ; s’il est retenu, les patients sans consentement valide sont
-      aussi exclus.
+      accessibles au soignant connecté ; un patient non suivi n’apparaît jamais. Un consentement actif
+      du patient envers ce soignant est requis ; les patients sans consentement actif sont exclus
+      avant pagination et comptage.
     x-caller: soignant
     security:
       - bearerAuth:
@@ -31,8 +31,8 @@ item:
     operationId: getPatient
     summary: Consulter les informations d’un patient suivi.
     description: Scope soignant requis (403 sinon). Le patient doit exister et être suivi par le
-      soignant ; sinon 404, sans distinguer les deux cas (BOLA). Le contrôle du consentement reste à
-      valider ; s’il est retenu, son absence ou son retrait renvoie aussi 404.
+      soignant ; sinon 404, sans distinguer les deux cas (BOLA). Un consentement actif du patient envers ce
+      soignant est requis ; son absence, son expiration ou son retrait renvoie aussi 404.
     x-caller: soignant
     security:
       - bearerAuth:

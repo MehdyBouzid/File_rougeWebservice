@@ -5,8 +5,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, type EntityManager, Repository } from 'typeorm';
+import { DataSource, type DeepPartial, type EntityManager } from 'typeorm';
 import { buildPaginationLinks } from '../../../common/http/pagination.util';
 import { MeasurementType } from '../../../common/types/measurement-type.enum';
 import {
@@ -15,43 +14,12 @@ import {
 } from '../../../common/validation/validation.utils';
 import { CaregiversService } from '../../caregivers/services/caregivers.service';
 import type { Measurement } from '../../measurements/entities/measurement.entity';
-import type {
-  AlertDetailDto,
-  AlertPageDto,
-  AlertSummaryDto,
-} from '../dto/alert-response.dto';
+import type { Threshold } from '../../thresholds/entities/threshold.entity';
+import type { AlertDetailDto, AlertPageDto } from '../dto/alert-response.dto';
 import type { AlertUpdateDto } from '../dto/alert-update.dto';
 import type { ListAlertsQueryDto } from '../dto/list-alerts-query.dto';
-import { Alert, AlertStatus } from '../entities/alert.entity';
-
-interface ActiveThresholdRow {
-  id_seuil: string;
-  type_mesure: MeasurementType;
-  valeur_min: string | number;
-  valeur_max: string | number;
-}
-
-interface AlertSummaryRow {
-  id_alerte: string;
-  id_patient: string;
-  nom: string | null;
-  prenom: string | null;
-  type_mesure: MeasurementType;
-  horodatage: Date | string;
-  statut: AlertStatus;
-}
-
-interface AlertDetailRow {
-  id_alerte: string;
-  id_patient: string;
-  type_mesure: MeasurementType;
-  frequence_cardiaque: number;
-  spo2: number;
-  pas: number;
-  valeur_seuil: string | number;
-  statut: AlertStatus;
-  horodatage: Date | string;
-}
+import { type Alert, AlertStatus } from '../entities/alert.entity';
+import { AlertsRepository } from '../repositories/alerts.repository';
 
 export interface ThresholdEvaluationResult {
   createdAlertIds: string[];
@@ -66,100 +34,71 @@ export class AlertsService {
   private readonly logger = new Logger(AlertsService.name);
 
   constructor(
-    @InjectRepository(Alert)
-    private readonly alertsRepository: Repository<Alert>,
+    private readonly alertsRepository: AlertsRepository,
     private readonly dataSource: DataSource,
     private readonly caregiversService: CaregiversService,
   ) {}
 
+  // Appelée dans la transaction d'ingestion : les alertes et leurs destinataires suivent les
+  // mesures enregistrées, ou sont annulés avec elles.
   async evaluateMeasurementsAndCreateAlerts(
     manager: EntityManager,
     patientId: string,
     measurements: Measurement[],
   ): Promise<ThresholdEvaluationResult> {
-    if (measurements.length === 0) {
-      return { createdAlertIds: [], recipientCaregiverIds: [] };
-    }
-
-    const activeThresholds: ActiveThresholdRow[] = await manager.query(
-      `
-        SELECT id_seuil, type_mesure, valeur_min, valeur_max
-        FROM public.seuil
-        WHERE id_patient = $1
-          AND actif = TRUE
-      `,
-      [patientId],
+    const thresholds = await this.alertsRepository.findActiveThresholds(
+      manager,
+      patientId,
     );
-
-    if (activeThresholds.length === 0) {
-      return { createdAlertIds: [], recipientCaregiverIds: [] };
-    }
-
-    const alertsToCreate: Alert[] = [];
     const createdAt = new Date();
 
+    // Une mesure peut dépasser plusieurs seuils : une alerte ACTIVE par couple (mesure, seuil)
+    // en dépassement, qui garde la borne franchie dans `valeurSeuil`.
+    const alerts: DeepPartial<Alert>[] = [];
+    const createdAlertIds: string[] = [];
     for (const measurement of measurements) {
-      for (const threshold of activeThresholds) {
-        const measuredValue = this.extractMeasurementValue(
+      for (const threshold of thresholds) {
+        const measuredValue = this.getMeasuredValue(
           measurement,
-          threshold.type_mesure,
+          threshold.typeMesure,
         );
-        const min = Number(threshold.valeur_min);
-        const max = Number(threshold.valeur_max);
+        const breachedBound = this.findBreachedBound(measuredValue, threshold);
+        if (breachedBound === null) continue;
 
-        let breachedBound: number | null = null;
-        if (measuredValue < min) {
-          breachedBound = min;
-        } else if (measuredValue > max) {
-          breachedBound = max;
-        }
-
-        if (breachedBound !== null) {
-          const alert = manager.getRepository(Alert).create({
-            idAlerte: randomUUID(),
-            horodatage: createdAt,
-            valeurSeuil: breachedBound.toFixed(2),
-            statut: AlertStatus.ACTIVE,
-            idMesure: measurement.idMesure,
-            idSeuil: threshold.id_seuil,
-          });
-          alertsToCreate.push(alert);
-        }
+        const idAlerte = randomUUID();
+        createdAlertIds.push(idAlerte);
+        alerts.push({
+          idAlerte,
+          horodatage: createdAt,
+          valeurSeuil: breachedBound,
+          statut: AlertStatus.ACTIVE,
+          idMesure: measurement.idMesure,
+          idSeuil: threshold.idSeuil,
+        });
       }
     }
-
-    if (alertsToCreate.length === 0) {
+    if (alerts.length === 0) {
       return { createdAlertIds: [], recipientCaregiverIds: [] };
     }
+    await this.alertsRepository.saveAll(manager, alerts);
 
-    await manager.getRepository(Alert).save(alertsToCreate);
-
+    // Destinataires : les soignants qui suivent le patient avec un consentement actif au
+    // moment de la création. Chacun reçoit toutes les alertes créées.
     const recipientCaregiverIds =
-      await this.caregiversService.getCaregiversForPatient(patientId, {
-        onlyWithValidConsent: true,
+      await this.caregiversService.getCaregiversForPatient(
         manager,
-        referenceDate: createdAt,
-      });
-
-    if (recipientCaregiverIds.length > 0) {
-      for (const alert of alertsToCreate) {
-        for (const caregiverId of recipientCaregiverIds) {
-          await manager.query(
-            `
-              INSERT INTO public.recevoir (id_soignant, id_alerte)
-              VALUES ($1, $2)
-              ON CONFLICT (id_soignant, id_alerte) DO NOTHING
-            `,
-            [caregiverId, alert.idAlerte],
-          );
-        }
+        patientId,
+        createdAt,
+      );
+    const recipients: Array<{ idAlerte: string; idSoignant: string }> = [];
+    for (const idAlerte of createdAlertIds) {
+      for (const idSoignant of recipientCaregiverIds) {
+        recipients.push({ idAlerte, idSoignant });
       }
     }
+    await this.alertsRepository.addRecipients(manager, recipients);
 
-    return {
-      createdAlertIds: alertsToCreate.map((alert) => alert.idAlerte),
-      recipientCaregiverIds,
-    };
+    return { createdAlertIds, recipientCaregiverIds };
   }
 
   notifyCaregiversOfNewAlerts(
@@ -176,8 +115,8 @@ export class AlertsService {
   }
 
   async listAlerts(
+    caregiverId: string,
     query: ListAlertsQueryDto,
-    caregiverId?: string,
   ): Promise<AlertPageDto> {
     const { start, end } = parseAndValidateDateRange(
       query.startDate,
@@ -185,300 +124,114 @@ export class AlertsService {
     );
     const page = query.page ?? 0;
     const size = query.size ?? 50;
-    const filters = {
-      patientId: query.patientId,
-      status: query.status,
-      startDate: query.startDate,
-      endDate: query.endDate,
-    };
-    const emptyPage = (): AlertPageDto => ({
-      items: [],
-      page,
-      size,
-      totalItems: 0,
-      totalPages: 0,
-      links: buildPaginationLinks('/alerts', page, size, 0, filters),
-    });
 
-    if (caregiverId !== undefined && !isUuid(caregiverId)) {
-      return emptyPage();
-    }
-
-    // Un filtre patientId inexistant ou invalide renvoie une liste vide en 200 (jamais 403 ni 404).
-    if (query.patientId && !isUuid(query.patientId)) {
-      return emptyPage();
-    }
-
-    const params: unknown[] = [];
-    const conditions: string[] = [];
-    let caregiverJoin = '';
-
-    if (caregiverId !== undefined) {
-      const referenceDate = new Date();
-      params.push(caregiverId, referenceDate);
-      caregiverJoin =
-        'INNER JOIN public.suivre su ON su.id_patient = p.id_patient';
-      conditions.push(
-        'su.id_soignant = $1',
-        `EXISTS (
-          SELECT 1
-          FROM public.consentement c
-          WHERE c.id_patient = p.id_patient
-            AND c.id_soignant = $1
-            AND (c.date_debut IS NULL OR c.date_debut <= $2)
-            AND (c.date_fin IS NULL OR c.date_fin > $2)
-        )`,
+    // Un soignant inexploitable ou un filtre patientId invalide, inexistant ou inaccessible
+    // donne une liste vide en 200 (jamais 403 ni 404) : un filtre n'élargit aucun droit.
+    let alerts: Alert[] = [];
+    let totalItems = 0;
+    const identifiersAreValid =
+      isUuid(caregiverId) && (!query.patientId || isUuid(query.patientId));
+    if (identifiersAreValid) {
+      [alerts, totalItems] = await this.alertsRepository.listAccessible(
+        caregiverId,
+        { patientId: query.patientId, status: query.status, start, end },
+        page,
+        size,
       );
     }
-
-    if (query.patientId) {
-      params.push(query.patientId);
-      conditions.push(`p.id_patient = $${params.length}`);
-    }
-
-    if (query.status) {
-      params.push(query.status);
-      conditions.push(`a.statut = $${params.length}`);
-    }
-
-    if (start) {
-      params.push(start);
-      conditions.push(`a.horodatage >= $${params.length}`);
-    }
-
-    if (end) {
-      params.push(end);
-      conditions.push(`a.horodatage <= $${params.length}`);
-    }
-
-    const whereClause =
-      conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
-    const baseFrom = `
-      FROM public.alerte a
-      INNER JOIN public.mesure m ON m.id_mesure = a.id_mesure
-      INNER JOIN public.seuil s ON s.id_seuil = a.id_seuil
-      INNER JOIN public.patient p ON p.id_patient = m.id_patient
-      ${caregiverJoin}
-      ${whereClause}
-    `;
-
-    const countRows: Array<{ total: string | number }> =
-      await this.dataSource.query(
-        `SELECT COUNT(*)::int AS total ${baseFrom}`,
-        params,
-      );
-    const totalItems = Number(countRows[0]?.total ?? 0);
-    const totalPages = totalItems === 0 ? 0 : Math.ceil(totalItems / size);
-
-    if (totalItems === 0) {
-      return emptyPage();
-    }
-
-    const limitParamIndex = params.length + 1;
-    const offsetParamIndex = params.length + 2;
-    const rows: AlertSummaryRow[] = await this.dataSource.query(
-      `
-        SELECT
-          a.id_alerte,
-          p.id_patient,
-          p.nom,
-          p.prenom,
-          s.type_mesure,
-          a.horodatage,
-          a.statut
-        ${baseFrom}
-        ORDER BY a.horodatage DESC, a.id_alerte ASC
-        LIMIT $${limitParamIndex} OFFSET $${offsetParamIndex}
-      `,
-      [...params, size, page * size],
-    );
-
-    const items: AlertSummaryDto[] = rows.map((row) => ({
-      alertId: row.id_alerte,
-      patientId: row.id_patient,
-      nomPatient: row.nom ?? '',
-      prenomPatient: row.prenom ?? '',
-      typeMesure: row.type_mesure,
-      horodatage: this.toIsoString(row.horodatage),
-      statut: row.statut,
-    }));
+    const totalPages = Math.ceil(totalItems / size);
 
     return {
-      items,
+      items: alerts.map((alert) => ({
+        alertId: alert.idAlerte,
+        patientId: alert.mesure.idPatient,
+        nomPatient: alert.mesure.patient.nom ?? '',
+        prenomPatient: alert.mesure.patient.prenom ?? '',
+        typeMesure: alert.seuil.typeMesure,
+        horodatage: alert.horodatage.toISOString(),
+        statut: alert.statut,
+      })),
       page,
       size,
       totalItems,
       totalPages,
-      links: buildPaginationLinks('/alerts', page, size, totalPages, filters),
+      links: buildPaginationLinks('/alerts', page, size, totalPages, {
+        patientId: query.patientId,
+        status: query.status,
+        startDate: query.startDate,
+        endDate: query.endDate,
+      }),
     };
   }
 
   async getAlertDetail(
+    caregiverId: string,
     alertId: string,
-    caregiverId?: string,
   ): Promise<AlertDetailDto> {
-    if (
-      !isUuid(alertId) ||
-      (caregiverId !== undefined && !isUuid(caregiverId))
-    ) {
-      throw new NotFoundException('Alerte introuvable.');
-    }
-
-    const rows =
-      caregiverId !== undefined
-        ? await this.dataSource.query<AlertDetailRow[]>(
-            `
-              SELECT
-                a.id_alerte,
-                m.id_patient,
-                s.type_mesure,
-                m.frequence_cardiaque,
-                m.spo2,
-                m.pas,
-                a.valeur_seuil,
-                a.statut,
-                a.horodatage
-              FROM public.alerte a
-              INNER JOIN public.mesure m ON m.id_mesure = a.id_mesure
-              INNER JOIN public.seuil s ON s.id_seuil = a.id_seuil
-              INNER JOIN public.suivre su ON su.id_patient = m.id_patient
-              WHERE a.id_alerte = $1
-                AND su.id_soignant = $2
-                AND EXISTS (
-                  SELECT 1
-                  FROM public.consentement c
-                  WHERE c.id_patient = m.id_patient
-                    AND c.id_soignant = $2
-                    AND (c.date_debut IS NULL OR c.date_debut <= $3)
-                    AND (c.date_fin IS NULL OR c.date_fin > $3)
-                )
-              LIMIT 1
-            `,
-            [alertId, caregiverId, new Date()],
-          )
-        : await this.dataSource.query<AlertDetailRow[]>(
-            `
-              SELECT
-                a.id_alerte,
-                m.id_patient,
-                s.type_mesure,
-                m.frequence_cardiaque,
-                m.spo2,
-                m.pas,
-                a.valeur_seuil,
-                a.statut,
-                a.horodatage
-              FROM public.alerte a
-              INNER JOIN public.mesure m ON m.id_mesure = a.id_mesure
-              INNER JOIN public.seuil s ON s.id_seuil = a.id_seuil
-              WHERE a.id_alerte = $1
-              LIMIT 1
-            `,
-            [alertId],
-          );
-
-    const row = rows[0];
-    if (!row) {
-      throw new NotFoundException('Alerte introuvable.');
-    }
-
-    return this.mapDetailRow(row);
+    const alert = await this.findAccessibleAlert(caregiverId, alertId);
+    return this.toAlertDetailDto(alert);
   }
 
-  async acknowledgeAlert(
+  acknowledgeAlert(
+    caregiverId: string,
     alertId: string,
     dto: AlertUpdateDto,
-    caregiverId?: string,
   ): Promise<AlertDetailDto> {
-    if (
-      !isUuid(alertId) ||
-      (caregiverId !== undefined && !isUuid(caregiverId))
-    ) {
-      throw new NotFoundException('Alerte introuvable.');
-    }
-
     return this.dataSource.transaction(async (manager) => {
-      const rows =
-        caregiverId !== undefined
-          ? await manager.query<AlertDetailRow[]>(
-              `
-                SELECT
-                  a.id_alerte,
-                  m.id_patient,
-                  s.type_mesure,
-                  m.frequence_cardiaque,
-                  m.spo2,
-                  m.pas,
-                  a.valeur_seuil,
-                  a.statut,
-                  a.horodatage
-                FROM public.alerte a
-                INNER JOIN public.mesure m ON m.id_mesure = a.id_mesure
-                INNER JOIN public.seuil s ON s.id_seuil = a.id_seuil
-                INNER JOIN public.suivre su ON su.id_patient = m.id_patient
-                WHERE a.id_alerte = $1
-                  AND su.id_soignant = $2
-                  AND EXISTS (
-                    SELECT 1
-                    FROM public.consentement c
-                    WHERE c.id_patient = m.id_patient
-                      AND c.id_soignant = $2
-                      AND (c.date_debut IS NULL OR c.date_debut <= $3)
-                      AND (c.date_fin IS NULL OR c.date_fin > $3)
-                  )
-                FOR UPDATE OF a
-              `,
-              [alertId, caregiverId, new Date()],
-            )
-          : await manager.query<AlertDetailRow[]>(
-              `
-                SELECT
-                  a.id_alerte,
-                  m.id_patient,
-                  s.type_mesure,
-                  m.frequence_cardiaque,
-                  m.spo2,
-                  m.pas,
-                  a.valeur_seuil,
-                  a.statut,
-                  a.horodatage
-                FROM public.alerte a
-                INNER JOIN public.mesure m ON m.id_mesure = a.id_mesure
-                INNER JOIN public.seuil s ON s.id_seuil = a.id_seuil
-                WHERE a.id_alerte = $1
-                FOR UPDATE OF a
-              `,
-              [alertId],
-            );
+      const alert = await this.findAccessibleAlert(
+        caregiverId,
+        alertId,
+        manager,
+      );
 
-      const row = rows[0];
-      if (!row) {
-        throw new NotFoundException('Alerte introuvable.');
-      }
+      // Le verrou partagé sur le consentement fait attendre un retrait simultané jusqu'à la fin
+      // de l'acquittement ; si le retrait est déjà en cours, il est vu ici : accès refusé.
+      const consentIsActive = await this.caregiversService.lockActiveConsent(
+        manager,
+        caregiverId,
+        alert.mesure.idPatient,
+      );
+      if (!consentIsActive) throw new NotFoundException('Alerte introuvable.');
 
-      if (row.statut === AlertStatus.TRAITEE) {
+      // La transition est atomique : si deux soignants acquittent en même temps, un seul
+      // UPDATE aboutit et l'autre reçoit 409.
+      const updated = await this.alertsRepository.updateStatusIfActive(
+        manager,
+        alertId,
+        dto.statut,
+      );
+      if (!updated) {
         throw new ConflictException(
           "L'alerte est déjà traitée et ne peut pas être modifiée.",
         );
       }
 
-      await manager.query(
-        `
-          UPDATE public.alerte
-          SET statut = $1
-          WHERE id_alerte = $2
-        `,
-        [dto.statut, alertId],
-      );
-
-      return this.mapDetailRow({
-        ...row,
-        statut: dto.statut,
-      });
+      alert.statut = dto.statut;
+      return this.toAlertDetailDto(alert);
     });
   }
 
-  private extractMeasurementValue(
+  // Alerte inexistante, patient non suivi ou sans consentement actif : même 404 (BOLA).
+  private async findAccessibleAlert(
+    caregiverId: string,
+    alertId: string,
+    manager?: EntityManager,
+  ): Promise<Alert> {
+    if (isUuid(caregiverId) && isUuid(alertId)) {
+      const alert = manager
+        ? await this.alertsRepository.findAccessible(
+            caregiverId,
+            alertId,
+            manager,
+          )
+        : await this.alertsRepository.findAccessible(caregiverId, alertId);
+      if (alert) return alert;
+    }
+    throw new NotFoundException('Alerte introuvable.');
+  }
+
+  // Chaque type de seuil surveille un champ de la mesure ; c'est aussi la `valeurMesuree` exposée.
+  private getMeasuredValue(
     measurement: Pick<Measurement, 'frequenceCardiaque' | 'spo2' | 'pas'>,
     typeMesure: MeasurementType,
   ): number {
@@ -492,30 +245,29 @@ export class AlertsService {
     }
   }
 
-  private mapDetailRow(row: AlertDetailRow): AlertDetailDto {
-    const valeurMesuree = this.extractMeasurementValue(
-      {
-        frequenceCardiaque: Number(row.frequence_cardiaque),
-        spo2: Number(row.spo2),
-        pas: Number(row.pas),
-      },
-      row.type_mesure,
-    );
-
-    return {
-      alertId: row.id_alerte,
-      patientId: row.id_patient,
-      typeMesure: row.type_mesure,
-      valeurMesuree,
-      valeurSeuil: Number(row.valeur_seuil),
-      statut: row.statut,
-      horodatage: this.toIsoString(row.horodatage),
-    };
+  // Renvoie la borne franchie, ou null si la valeur est dans l'intervalle.
+  // Une valeur égale à une borne n'est pas un dépassement.
+  private findBreachedBound(
+    value: number,
+    threshold: Threshold,
+  ): number | null {
+    if (value < threshold.valeurMin) return threshold.valeurMin;
+    if (value > threshold.valeurMax) return threshold.valeurMax;
+    return null;
   }
 
-  private toIsoString(value: Date | string): string {
-    return value instanceof Date
-      ? value.toISOString()
-      : new Date(value).toISOString();
+  private toAlertDetailDto(alert: Alert): AlertDetailDto {
+    return {
+      alertId: alert.idAlerte,
+      patientId: alert.mesure.idPatient,
+      typeMesure: alert.seuil.typeMesure,
+      valeurMesuree: this.getMeasuredValue(
+        alert.mesure,
+        alert.seuil.typeMesure,
+      ),
+      valeurSeuil: alert.valeurSeuil,
+      statut: alert.statut,
+      horodatage: alert.horodatage.toISOString(),
+    };
   }
 }

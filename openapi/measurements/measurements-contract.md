@@ -2,7 +2,7 @@
 
 Le simulateur d’Egor envoie des relevés fictifs par lots. Le soignant les consulte pour suivre l’évolution de ses patients.
 
-Ce guide décrit le contrat attendu. Sources : [opérations mesures](paths/measurements.yaml) et [schémas JSON](components/schemas/schemas.yaml). Le [guide backend](../../backend/README.md) précise le code présent, les écarts avec OpenAPI et les contrôles restant à raccorder.
+Ce guide décrit le contrat attendu. Sources : [opérations mesures](paths/measurements.yaml) et [schémas JSON](components/schemas/schemas.yaml). Le [guide backend](../../backend/README.md) précise le code présent, les écarts avec OpenAPI et les contrôles restant à raccorder. Les deux routes sont codées mais fermées en `401` par un Guard tant que JWT n’est pas raccordé ; la consultation exige le suivi et un consentement actif.
 
 ```text
 simulateur → POST /measurements → lot enregistré → évaluation des seuils → alertes
@@ -23,7 +23,7 @@ Content-Type: application/json
 
 ```json
 {
-  "patientId": "patient-001",
+  "patientId": "22222222-2222-4222-8222-222222222222",
   "batchId": "lot-001",
   "measurements": [
     {
@@ -38,18 +38,20 @@ Content-Type: application/json
 
 **Les trois champs du lot sont obligatoires :**
 
-- `patientId` désigne le patient de tous les relevés.
-- `batchId` identifie le lot. Chaque nouveau lot reçoit un nouvel identifiant.
+- `patientId` est une chaîne non vide désignant le patient de tous les relevés. Utiliser l’identifiant d’un patient existant.
+- `batchId` identifie le lot : chaîne non vide de 255 caractères maximum, sans UUID imposé. Chaque nouveau lot reçoit un nouvel identifiant.
 - `measurements` est un tableau non vide de relevés.
 
 **Chaque relevé exige quatre champs :**
 
 - `horodatage` : chaîne au format RFC 3339 avec fuseau, par exemple `Z` pour UTC.
-- `frequenceCardiaque` : nombre.
-- `spo2` : nombre représentant la saturation en oxygène.
-- `pas` : entier, nombre de pas depuis le relevé précédent, et non compteur cumulé.
+- `frequenceCardiaque` : entier de `0` à `32767`, bornes incluses.
+- `spo2` : entier de `0` à `100`, bornes incluses.
+- `pas` : entier de `0` à `2147483647`, nombre de pas depuis le relevé précédent, et non compteur cumulé.
 
-Les identifiants de l’exemple n’imposent ni préfixe ni UUID. Le schéma ne fixe pas encore les unités, les bornes numériques ni l’interdiction des propriétés supplémentaires.
+Zéro est accepté pour les trois mesures et ne représente pas une valeur absente. Les maxima `32767` et `2147483647` sont des limites physiques PostgreSQL, pas des limites médicales. La non-négativité et SpO₂ ≤ `100` sont les règles déjà appliquées.
+
+Les champs obligatoires refusent `null`. Les propriétés inconnues sont rejetées dans le lot et les relevés. Les chaînes numériques comme `"75"` ne sont pas converties en nombres. `batchId` n’est ni nettoyé ni soumis à un format UUID. La [conception](../../docs/design.md#contrat-des-mesures) centralise ces décisions.
 
 **Pour développer sans NestJS :** [lancer Prism](../../docs/outillage-tp3.md#3-mock-prism), puis envoyer le lot à `http://127.0.0.1:4010/measurements`. Le mock ne conserve rien et ne vérifie pas les doublons.
 
@@ -69,7 +71,7 @@ OAuth 2.0/JWT et des scopes distincts pour montre, patient et soignant sont rete
 ## 4. Réponses HTTP prévues
 
 - `201` : lot validé et enregistré, en `application/json` avec `Location`.
-- `400` : données invalides, champ obligatoire absent ou tableau `measurements` vide.
+- `400` : données invalides, borne dépassée, champ obligatoire absent ou nul, propriété inconnue ou tableau `measurements` vide.
 - `401` : authentification absente ou invalide.
 - `403` : rôle ou scope montre insuffisant.
 - `404` : patient inexistant ou non autorisé pour l’émetteur.
@@ -84,16 +86,16 @@ Les erreurs utilisent `application/problem+json` ; voir la [revue HTTP](../../do
 `GET /patients/{patientId}/measurements` exige le scope soignant, le suivi du patient et un consentement valide.
 
 ```http
-GET /patients/patient-001/measurements?startDate=2026-10-01T00:00:00Z&endDate=2026-10-31T00:00:00Z&page=0&size=50 HTTP/1.1
+GET /patients/22222222-2222-4222-8222-222222222222/measurements?startDate=2026-10-01T00:00:00Z&endDate=2026-10-31T00:00:00Z&page=0&size=50 HTTP/1.1
 Authorization: Bearer <jeton>
 ```
 
 - `patientId` : identifiant dans le chemin.
 - `startDate` et `endDate` : filtres de période facultatifs.
 - `page` : entier à partir de `0`, défaut `0`.
-- `size` : entier, défaut `50`, maximum `100` ; au-delà, `400`.
+- `size` : entier de `1` à `100`, défaut `50` ; sinon, `400`.
 
-La réponse contient les mesures et la pagination : page actuelle, taille de page et nombre total de pages. L’enveloppe `MeasurementPage` reste ouverte ; aucun nom de propriété de pagination n’est imposé.
+La réponse `MeasurementPage` suit la [pagination commune](../../docs/design.md#pagination-des-collections) : `items` (relevés), `page`, `size`, `totalItems`, `totalPages` et `links`. Les liens conservent `startDate` et `endDate`. Les relevés sont [triés](../../docs/design.md#tri-des-collections-paginées) du plus récent au plus ancien, puis par identifiant de mesure croissant.
 
 **Réponses prévues**
 
@@ -105,8 +107,8 @@ La réponse contient les mesures et la pagination : page actuelle, taille de pag
 
 ## 6. Points à valider
 
-- Types et formats des identifiants, unités et bornes numériques.
+- Formats des identifiants non encore fixés, unités et éventuelles contraintes métier supplémentaires. Les types et bornes numériques ci-dessus sont validés.
 - Corps de confirmation du `201` et valeur de `Location`.
 - Stockage des lots et garanties entre persistance, seuils et alertes : voir la [conception](../../docs/design.md#contrats-techniques).
 - Fournisseur et flux OAuth, noms définitifs des scopes, identification du simulateur et rattachement au patient.
-- Enveloppe `MeasurementPage`, format et bornes des filtres de dates, période par défaut et ordre de tri.
+- Format et bornes des filtres de dates et période par défaut.

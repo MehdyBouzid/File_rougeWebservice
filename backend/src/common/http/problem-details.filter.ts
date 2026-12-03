@@ -73,20 +73,13 @@ export class ProblemDetailsFilter implements ExceptionFilter {
       }
 
       if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
-        this.logger.error(
-          `Erreur HTTP ${status} sur ${request?.method ?? ''} ${request?.originalUrl ?? ''}`,
-          exception.stack,
-        );
+        // Les exceptions et URL peuvent contenir des données de santé : ne pas les journaliser.
+        this.logger.error(`Erreur interne du serveur (HTTP ${status}).`);
         detail = 'Une erreur interne est survenue.';
         errors = undefined;
       }
     } else {
-      const errorStack =
-        exception instanceof Error ? exception.stack : String(exception);
-      this.logger.error(
-        `Erreur interne non gérée sur ${request?.method ?? ''} ${request?.originalUrl ?? ''}`,
-        errorStack,
-      );
+      this.logger.error('Erreur interne du serveur (HTTP 500).');
       detail = 'Une erreur interne est survenue.';
     }
 

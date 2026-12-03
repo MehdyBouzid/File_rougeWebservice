@@ -79,7 +79,7 @@ Chaque fichier contient ses assertions dans `tests { … }`. Les cas sont détai
 
 ### Ce que couvrent les requêtes actuelles
 
-- **01 — Patients :** attend `200` et les propriétés `items` et `pagination`. Cette enveloppe reste ouverte dans le contrat ; ces assertions sont une hypothèse du test.
+- **01 — Patients :** attend `200` et les propriétés de la [pagination commune](design.md#pagination-des-collections) : `items`, `page`, `size`, `totalItems`, `totalPages` et `links`.
 - **02 — Création d’un seuil :** attend `201`, `Location` et les six champs de `Threshold`, avec `actif: true`.
 - **03 — Lot invalide :** attend `400` car `patientId` manque. La note du fichier sur un UUID obligatoire et une SpO₂ limitée à 100 est obsolète : ces contraintes ne sont pas définies.
 - **04 à 07 — PATCH d’un seuil :** attendent `200` pour le corps valide, puis `400` pour un corps vide, une valeur nulle et une propriété inconnue.
@@ -129,7 +129,7 @@ Les résultats ci-dessous proviennent d’essais déjà consignés, non rejoués
 - [Création d’un seuil](images/capture_bruno2.png).
 - [Lot invalide](images/capture_bruno3.png).
 
-Ces preuves ne définissent pas le contrat actuel : elles montrent `id` au lieu de `seuilId`, une enveloppe Patients non validée et un ancien message sur la SpO₂.
+Ces preuves ne définissent pas le contrat actuel : elles montrent `id` au lieu de `seuilId`, une ancienne enveloppe Patients et un ancien message sur la SpO₂.
 
 Les [vérifications statiques](outillage-tp3.md#vérifications-consignées) complètent ces essais. Aucun de ces résultats ne garantit la conformité de toutes les évolutions suivantes du contrat.
 

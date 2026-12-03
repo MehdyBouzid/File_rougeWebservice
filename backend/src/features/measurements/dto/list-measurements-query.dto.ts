@@ -5,6 +5,9 @@ import {
   toStrictQueryInt,
 } from '../../../common/validation/validation.utils';
 
+const MAX_SIZE = 100;
+const MAX_PAGE = Math.floor(Number.MAX_SAFE_INTEGER / MAX_SIZE);
+
 export class ListMeasurementsQueryDto {
   @IsOptional()
   @IsString()
@@ -20,12 +23,13 @@ export class ListMeasurementsQueryDto {
   @Transform(toStrictQueryInt)
   @IsInt()
   @Min(0)
+  @Max(MAX_PAGE)
   page?: number;
 
   @IsOptional()
   @Transform(toStrictQueryInt)
   @IsInt()
   @Min(1)
-  @Max(100)
+  @Max(MAX_SIZE)
   size?: number;
 }

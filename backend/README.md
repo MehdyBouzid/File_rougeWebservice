@@ -11,11 +11,11 @@ Les [choix techniques](../CHOIX_TECHNIQUES.md) justifient les technologies reten
 
 ## Routes et traitements présents
 
-Patients, Seuils et Consentements restent des squelettes. OAuth/JWT et le raccordement des contrôles d’accès aux routes restent à réaliser.
+Les Services, Repositories et Controllers Patients, Consentements et Seuils sont codés, avec leurs règles d’accès : suivi et consentement actif pour Patients et Seuils, périmètre du patient connecté pour Consentements. Leurs huit routes sont **fermées** : un Guard par ressource répond toujours `401` avec `WWW-Authenticate: Bearer`, car OAuth/JWT n’est pas raccordé. Le PATCH d’un seuil attend en plus le contrôle `If-Match` d’Elamine ; sans lui, le Service refuse l’écriture avec une erreur technique `501`.
 
-Les cinq routes codées sont `POST /measurements`, `GET /patients/{patientId}/measurements`, `GET /alerts`, `GET /alerts/{alertId}` et `PATCH /alerts/{alertId}`. Leur sécurité HTTP reste à raccorder.
+Les cinq routes Mesures et Alertes (`POST /measurements`, `GET /patients/{patientId}/measurements`, `GET /alerts`, `GET /alerts/{alertId}` et `PATCH /alerts/{alertId}`) suivent le même schéma : Guard fermé, identité du soignant transmise au Service, suivi et consentement actif exigés pour la consultation et l’acquittement. Les treize routes métier sont donc fermées jusqu’au raccordement de JWT.
 
-Le service Soignants contient des contrôles de suivi et de consentement, sans endpoint dédié en V1 : voir le [contrat Soignants](../openapi/caregivers/caregivers-contract.md). Leur présence ne protège pas encore les routes HTTP.
+Le [Service Soignants](src/features/caregivers/services/caregivers.service.ts) porte le contrôle « suivi et consentement actif » de la consultation des mesures et la sélection des destinataires d’alertes, sans endpoint dédié en V1 : voir le [contrat Soignants](../openapi/caregivers/caregivers-contract.md). Toutes les ressources appliquent la même règle de consentement, définie dans [consent-validity.ts](src/features/consents/consent-validity.ts).
 
 ## Environnement technique
 
@@ -89,7 +89,7 @@ Le [flux HTTP](architecture-backend.md#cheminement-dune-requête) situe ce contr
 - `fileUploader: false` : ne pas activer le traitement des fichiers envoyés.
 - `ignoreUndocumented: true` : laisser NestJS gérer les chemins et méthodes absents du contrat.
 
-Les réponses ne sont ni corrigées ni nettoyées automatiquement. Les écarts entre DTO et OpenAPI restent à arbitrer ; par exemple, le DTO des mesures impose des entiers et des bornes absents du schéma. Le branchement ne modifie pas ces contraintes.
+Les réponses ne sont ni corrigées ni nettoyées automatiquement. Les schémas Mesures sont alignés sur les types entiers, les bornes et le refus des propriétés inconnues des DTO. Le validateur ne complète pas les contraintes des schémas encore ouverts.
 
 **Bundle et Docker :** régénérer puis valider le fichier après une modification des sources selon le [guide du bundle](../openapi/bundle.md#générer-et-mettre-à-jour). Compose le monte en lecture seule dans `/openapi/openapi.bundle.yaml` ; il n’est pas inclus dans l’image seule.
 
@@ -126,19 +126,19 @@ Les consultations des mesures et des alertes utilisent une pagination **par offs
 **Paramètres définis dans [OpenAPI](../openapi/common/components/parameters/parameters.yaml) :**
 
 - `page` commence à `0`, avec `0` par défaut.
-- `size` vaut `50` par défaut ; au-delà de `100`, la requête est refusée avec `400`.
+- `size` vaut `50` par défaut ; hors de l’intervalle `1`–`100`, la requête est refusée avec `400`.
 
-**Choix présents dans le code, encore à valider dans le contrat :**
+**Structure des réponses :** la [pagination commune](../docs/design.md#pagination-des-collections) fixe `items`, `page`, `size`, `totalItems`, `totalPages` et `links`. Les schémas `PatientPage`, `MeasurementPage` et `AlertPage` la contrôlent dans les [contrats OpenAPI](../openapi/architecture-api.md). Le [générateur de liens](src/common/http/pagination.util.ts) conserve les filtres actifs. Les [DTO Patients](src/features/patients/dto/patient-response.dto.ts), [Mesures](src/features/measurements/dto/measurement-response.dto.ts) et [Alertes](src/features/alerts/dto/alert-response.dto.ts) décrivent ces réponses ; la route Patients reste à implémenter.
 
-- Les réponses contiennent `items`, `page`, `size`, `totalItems`, `totalPages` et `links`.
-- Le tri est déterministe : `horodatage DESC`, puis identifiant de mesure ou d’alerte `ASC`.
-- `links` contient `self`, `next` et `prev`, avec les filtres actifs. Le [générateur de liens](src/common/http/pagination.util.ts) renvoie `null` lorsqu’il n’existe pas de page suivante ou précédente.
+**Tri :** les Services Mesures et Alertes et le Repository Patients appliquent l’[ordre fixé](../docs/design.md#tri-des-collections-paginées).
 
-Les [DTO Mesures](src/features/measurements/dto/measurement-response.dto.ts) et [DTO Alertes](src/features/alerts/dto/alert-response.dto.ts) décrivent ces réponses. Les schémas `MeasurementPage` et `AlertPage` restent ouverts dans les [contrats OpenAPI](../openapi/architecture-api.md) : l’implémentation ne vaut pas validation de ces formats ou du tri.
+**Accès :** les routes paginées reçoivent l’identité du soignant du Guard, une fois JWT raccordé. Le filtrage d’accès précède le comptage et la pagination.
 
 ## Enregistrement des entités
 
-Le [registre généré](src/persistence/feature-entities.generated.ts) alimente `TypeOrmModule.forFeature(...)` dans chaque ressource. Il enregistre actuellement `MeasurementBatch`, `Measurement`, `Alert` et `Caregiver`. Les listes Patients, Seuils et Consentements restent vides.
+Le [registre généré](src/persistence/feature-entities.generated.ts) alimente `TypeOrmModule.forFeature(...)` dans chaque ressource. Il enregistre `MeasurementBatch`, `Measurement`, `Alert`, `Caregiver`, `Patient`, `PatientFollow`, `Consent` et `Threshold`. `PatientFollow` mappe la table de jointure `suivre` existante ; il n’ajoute aucune ressource HTTP.
+
+Les Entities, Repositories, DTO et Services Patients, Consentements et Seuils sont codés. Les Guards fermés remplacent l’authentification absente : les remplacer par la vérification du JWT, qui fournit `request.user`, est le dernier prérequis avant d’ouvrir les routes. La règle de consentement actif est partagée par [consent-validity.ts](src/features/consents/consent-validity.ts).
 
 Le [générateur](scripts/sync-feature-entities.mjs) recherche les fichiers `*.entity.ts`, y compris dans les sous-dossiers. Il reconnaît les classes avec export nommé et décorateur `@Entity()` ou `@ViewEntity()`, importé par nom depuis `typeorm` ; les alias d’import sont acceptés.
 

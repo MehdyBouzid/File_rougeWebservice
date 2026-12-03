@@ -7,11 +7,17 @@ import {
   Param,
   Post,
   Query,
+  Req,
   Res,
   UseFilters,
+  UseGuards,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { ProblemDetailsFilter } from '../../../common/http/problem-details.filter';
+import {
+  type AuthenticatedMeasurementsRequest,
+  MeasurementsAccessGuard,
+} from '../guards/measurements-access.guard';
 import { ListMeasurementsQueryDto } from '../dto/list-measurements-query.dto';
 import { MeasurementBatchDto } from '../dto/measurement-batch.dto';
 import type {
@@ -22,6 +28,7 @@ import { MeasurementsService } from '../services/measurements.service';
 
 @Controller()
 @UseFilters(ProblemDetailsFilter)
+@UseGuards(MeasurementsAccessGuard)
 export class MeasurementsController {
   constructor(private readonly measurementsService: MeasurementsService) {}
 
@@ -41,9 +48,14 @@ export class MeasurementsController {
 
   @Get('patients/:patientId/measurements')
   listPatientMeasurements(
+    @Req() request: AuthenticatedMeasurementsRequest,
     @Param('patientId') patientId: string,
     @Query() query: ListMeasurementsQueryDto,
   ): Promise<MeasurementPageDto> {
-    return this.measurementsService.listPatientMeasurements(patientId, query);
+    return this.measurementsService.listPatientMeasurements(
+      request.user.caregiverId,
+      patientId,
+      query,
+    );
   }
 }

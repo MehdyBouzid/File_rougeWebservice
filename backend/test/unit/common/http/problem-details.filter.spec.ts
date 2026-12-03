@@ -3,6 +3,7 @@ import {
   BadRequestException,
   ConflictException,
   Logger,
+  InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
 import { ProblemDetailsFilter } from '../../../../src/common/http/problem-details.filter';
@@ -87,7 +88,7 @@ describe('ProblemDetailsFilter', () => {
     });
   });
 
-  it('masque la trace dans la réponse 500 mais la consigne dans les logs', () => {
+  it('masque les détails internes dans la réponse et les logs', () => {
     const loggerSpy = jest
       .spyOn(Logger.prototype, 'error')
       .mockImplementation(() => undefined);
@@ -98,8 +99,7 @@ describe('ProblemDetailsFilter', () => {
     filter.catch(internalError, host);
 
     expect(loggerSpy).toHaveBeenCalledWith(
-      'Erreur interne non gérée sur POST /measurements',
-      internalError.stack,
+      'Erreur interne du serveur (HTTP 500).',
     );
     expect(response.status).toHaveBeenCalledWith(500);
     expect(response.json).toHaveBeenCalledWith({
@@ -109,5 +109,21 @@ describe('ProblemDetailsFilter', () => {
       detail: 'Une erreur interne est survenue.',
       instance: '/measurements',
     });
+  });
+  it.each([
+    new InternalServerErrorException('VALEUR_SANTE_FICTIVE'),
+    new Error('VALEUR_SANTE_FICTIVE'),
+    { detail: 'VALEUR_SANTE_FICTIVE' },
+  ])('ne journalise ni exception brute ni URL sensible', (exception) => {
+    const logger = jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+    const { host } = createHost(
+      '/patients/IDENTITE_SENSIBLE/measurements?value=VALEUR_SANTE_FICTIVE',
+    );
+    new ProblemDetailsFilter().catch(exception, host);
+    expect(logger.mock.calls).toEqual([
+      ['Erreur interne du serveur (HTTP 500).'],
+    ]);
   });
 });

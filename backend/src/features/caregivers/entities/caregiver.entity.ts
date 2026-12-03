@@ -1,4 +1,7 @@
-import { Column, Entity, PrimaryColumn } from 'typeorm';
+import { Column, Entity, OneToMany, PrimaryColumn } from 'typeorm';
+import type { Relation } from 'typeorm';
+import type { Consent } from '../../consents/entities/consent.entity';
+import type { PatientFollow } from '../../patients/entities/patient-follow.entity';
 
 @Entity({ name: 'soignant', schema: 'public' })
 export class Caregiver {
@@ -22,4 +25,10 @@ export class Caregiver {
     unique: true,
   })
   email!: string | null;
+
+  @OneToMany('PatientFollow', 'soignant')
+  suivis!: Relation<PatientFollow[]>;
+
+  @OneToMany('Consent', 'soignant')
+  consents!: Relation<Consent[]>;
 }
