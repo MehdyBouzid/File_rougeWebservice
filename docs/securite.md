@@ -18,18 +18,31 @@
 | **10096** | Timestamp Disclosure - Unix / ISO | Low | Oui | Nul — les horodatages de mesures physiologiques sont des données métier attendues. | **Faux positif** | Ignoré dans `zap-rules.conf` : dates et timestamps font partie intégrante du contrat OpenAPI. |
 | **90033** | Loosely Scoped Cookie | Low | Non | Nul — aucun cookie utilisé. | **Faux positif** | Ignoré dans `zap-rules.conf` : authentification uniquement via en-tête `Authorization: Bearer`. |
 
----
-
 ## 2. Analyse SAST (Semgrep `--config auto`)
 
 ### Résultats et décisions
 
-| Fichier / Ligne | Règle Semgrep | Sévérité | Reproductible | Impact | Décision | Justification |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `compose.yaml` | `yaml.docker-compose.security.no-new-privileges` / exposition ports | Info / Warning | Oui | Faible en environnement local de développement. | **Accepté avec justification** | Les ports PostgreSQL (`55432`) et Backend (`3000`) sont explicitement liés à `127.0.0.1` uniquement (`127.0.0.1:3000:3000`) dans `compose.yaml`. |
-| `backend/src/main.ts` | Détection `http://` ou écoute `0.0.0.0` | Info | Oui | Faible — écoute sur `0.0.0.0` nécessaire à l'intérieur du conteneur Docker. | **Accepté avec justification** | L'interface réseau du conteneur est isolée sur le bridge Docker `veillo` et publiée uniquement sur `127.0.0.1` côté hôte. |
+* **Commande exécutée** : `docker run --rm -v "${PWD}:/src" semgrep/semgrep semgrep scan --config auto /src`
+* **Résultat global** : **0 alerte détectée (0 finding, 0 blocking)** — aucune vulnérabilité statique remontée.
 
----
+#### Périmètre et couverture d'analyse
+
+| Langage / Cible | Règles actives | Fichiers analysés |
+| :--- | :---: | :---: |
+| **TypeScript (`ts`)** | 163 | 75 |
+| **JavaScript (`js`)** | 153 | 3 |
+| **Multi-langage** | 47 | 121 |
+| **Dockerfile** | 6 | 1 |
+| **JSON** | 4 | 5 |
+
+#### Synthèse de l'exécution
+
+| Métrique | Valeur |
+| :--- | :--- |
+| **Cibles analysées** | 121 fichiers suivis par Git (478 ignorés via `.semgrepignore`) |
+| **Règles exécutées** | 219 (sur 1 074 règles communautaires disponibles) |
+| **Taux de parsing** | ~100,0 % |
+| **Alertes bloquantes / non bloquantes** | 0 / 0 |
 
 ## 3. Analyse SCA (npm audit) et détection de secrets (Gitleaks)
 
