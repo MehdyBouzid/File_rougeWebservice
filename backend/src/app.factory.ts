@@ -14,7 +14,8 @@ export async function buildApp(
 ): Promise<INestApplication<Server>> {
   const app = await createApp();
   configureV1DeprecationHeaders(app);
-  app.getHttpAdapter().getInstance<Express>().disable('etag');
+  const expressApp = app.getHttpAdapter().getInstance() as Express;
+  expressApp.disable('etag');
   app.useGlobalPipes(createGlobalValidationPipe());
   return app;
 }

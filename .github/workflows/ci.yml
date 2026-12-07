@@ -1,0 +1,105 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Bundle OpenAPI and lint with Spectral
+        run: |
+          npx --yes @redocly/cli bundle openapi/openapi.yaml -o openapi/openapi.bundle.yaml
+          npx --yes @stoplight/spectral-cli lint openapi/openapi.bundle.yaml --ruleset openapi/.spectral.yaml
+
+      - name: Run unit, focused integration, e2e, and infrastructure tests
+        working-directory: backend
+        run: |
+          npm run test:unit
+          npm run test:integration -- --runInBand --runTestsByPath test/integration/openapi-methods.int-spec.ts
+          npm run test:e2e
+          npm run test:infrastructure
+
+  contract:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_DB: veillo_ci
+          POSTGRES_USER: veillo_ci
+          POSTGRES_PASSWORD: veillo_ci_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U veillo_ci -d veillo_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      NODE_ENV: production
+      PORT: 3000
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_NAME: veillo_ci
+      DB_USER: veillo_ci
+      DB_PASSWORD: veillo_ci_test_password
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Bundle OpenAPI
+        run: npx --yes @redocly/cli bundle openapi/openapi.yaml -o openapi/openapi.bundle.yaml
+
+      - name: Build backend
+        working-directory: backend
+        run: npm run build
+
+      - name: Start API and run Schemathesis
+        working-directory: backend
+        shell: bash
+        run: |
+          node dist/main.js > "$RUNNER_TEMP/backend.log" 2>&1 &
+          api_pid=$!
+          trap 'kill "$api_pid" 2>/dev/null || true; wait "$api_pid" 2>/dev/null || true' EXIT
+
+          curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 2 \
+            http://localhost:3000/health/live
+
+          docker run --rm --network host \
+            -v "$GITHUB_WORKSPACE:/specs:ro" \
+            ghcr.io/schemathesis/schemathesis:stable \
+            run /specs/openapi/openapi.bundle.yaml \
+            --url http://localhost:3000 --checks all

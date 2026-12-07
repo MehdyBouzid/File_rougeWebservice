@@ -28,6 +28,7 @@ const PROBLEM_TYPES: Record<number, string> = {
 
 const DEFAULT_TITLES: Record<number, string> = {
   [HttpStatus.BAD_REQUEST]: 'Données invalides',
+  [HttpStatus.METHOD_NOT_ALLOWED]: 'Méthode non autorisée',
   [HttpStatus.NOT_FOUND]: 'Ressource introuvable',
   [HttpStatus.CONFLICT]: 'Conflit métier',
   [HttpStatus.INTERNAL_SERVER_ERROR]: 'Erreur interne du serveur',
