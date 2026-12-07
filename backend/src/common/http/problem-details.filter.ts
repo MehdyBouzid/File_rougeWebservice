@@ -23,6 +23,7 @@ const PROBLEM_TYPES: Record<number, string> = {
   [HttpStatus.BAD_REQUEST]: `${PROBLEM_TYPE_BASE}/validation`,
   [HttpStatus.NOT_FOUND]: `${PROBLEM_TYPE_BASE}/not-found`,
   [HttpStatus.CONFLICT]: `${PROBLEM_TYPE_BASE}/conflict`,
+  [HttpStatus.TOO_MANY_REQUESTS]: `${PROBLEM_TYPE_BASE}/rate-limit`,
   [HttpStatus.INTERNAL_SERVER_ERROR]: `${PROBLEM_TYPE_BASE}/internal-error`,
 };
 
@@ -30,6 +31,7 @@ const DEFAULT_TITLES: Record<number, string> = {
   [HttpStatus.BAD_REQUEST]: 'Données invalides',
   [HttpStatus.NOT_FOUND]: 'Ressource introuvable',
   [HttpStatus.CONFLICT]: 'Conflit métier',
+  [HttpStatus.TOO_MANY_REQUESTS]: 'Trop de requêtes',
   [HttpStatus.INTERNAL_SERVER_ERROR]: 'Erreur interne du serveur',
 };
 
@@ -69,6 +71,17 @@ export class ProblemDetailsFilter implements ExceptionFilter {
           if (status === HttpStatus.BAD_REQUEST) {
             errors = [message];
           }
+        }
+      }
+
+      if (status === HttpStatus.TOO_MANY_REQUESTS) {
+        detail = 'Trop de requêtes effectuées. Veuillez réessayer plus tard.';
+        if (!response.getHeader('Retry-After')) {
+          const ttlSeconds = Math.max(
+            1,
+            Math.ceil(Number(process.env.RATE_LIMIT_TTL_MS ?? 60_000) / 1000),
+          );
+          response.setHeader('Retry-After', String(ttlSeconds));
         }
       }
 
