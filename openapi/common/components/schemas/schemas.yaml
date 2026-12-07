@@ -1,0 +1,84 @@
+Identifier:
+  description: Identifiant métier ; type, format et bornes restent à définir. Les exemples de
+    paramètres ne fixent pas le type définitif.
+MeasurementType:
+  type: string
+  enum:
+    - FREQUENCE_CARDIAQUE
+    - SPO2
+    - PAS
+  description: Type commun aux seuils et aux alertes. Correspond respectivement aux champs
+    frequenceCardiaque, spo2 et pas des relevés ; pas compte les pas depuis le relevé précédent.
+PaginationLinks:
+  type: object
+  properties:
+    self:
+      type: string
+      format: uri-reference
+    next:
+      type: [string, "null"]
+      format: uri-reference
+    prev:
+      type: [string, "null"]
+      format: uri-reference
+  required:
+    - self
+    - next
+    - prev
+  description: URL relatives conservant les filtres actifs. next et prev valent null lorsqu’aucune
+    page correspondante n’existe ; au-delà de la dernière page, prev désigne la dernière page
+    existante.
+Pagination:
+  type: object
+  properties:
+    page:
+      type: integer
+      minimum: 0
+      description: Numéro de la page demandée, à partir de zéro.
+    size:
+      type: integer
+      minimum: 1
+      maximum: 100
+      description: Taille de page demandée.
+    totalItems:
+      type: integer
+      minimum: 0
+      description: Nombre d’éléments accessibles correspondant aux filtres.
+    totalPages:
+      type: integer
+      minimum: 0
+      description: Nombre de pages ; 0 si aucun élément ne correspond.
+    links:
+      $ref: "#/PaginationLinks"
+  required:
+    - page
+    - size
+    - totalItems
+    - totalPages
+    - links
+  description: Métadonnées communes aux collections paginées des patients, mesures et alertes.
+    Chaque collection ajoute son tableau items. Le filtrage des données accessibles précède la
+    pagination et le comptage.
+Problem:
+  type: object
+  properties:
+    type:
+      type: string
+      format: uri-reference
+    title:
+      type: string
+    status:
+      type: integer
+      minimum: 100
+      maximum: 599
+    detail:
+      type: string
+    instance:
+      type: string
+      format: uri-reference
+  required:
+    - type
+    - title
+    - status
+  description: Erreur application/problem+json. Aucun détail sensible dans les messages. Les exemples
+    sont fictifs.

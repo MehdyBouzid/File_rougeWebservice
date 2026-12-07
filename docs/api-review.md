@@ -1,292 +1,170 @@
 # Revue des réponses HTTP — Veillo
 
-Ce document regroupe les réponses envisagées pour chaque endpoint décrit dans [api.md](api.md). Il ne décrit pas des réponses déjà implémentées ou testées.
+Ce document justifie les statuts et les en-têtes retenus. Les [parcours API](api.md) donnent la vue d’ensemble ; les guides par ressource expliquent les JSON. Les [YAML OpenAPI](../openapi/openapi.yaml) restent la référence contractuelle.
 
-Les codes sont repris du contrat en cours de conception ; les précisions restant à valider sont signalées dans chaque bloc. Les noms des scopes, certains formats JSON et les critères détaillés de validation ne sont pas encore arrêtés.
+## Règles HTTP communes
 
----
+### Authentification et accès
 
-#### `POST /measurements`
+Les 13 opérations déclarent `401` et `403` :
 
-**Objectif**
+- **`401`** : authentification absente ou invalide. `WWW-Authenticate` est obligatoire ; l’exemple commun vaut `Bearer`. Les paramètres du challenge restent à préciser avec OAuth.
+- **`403`** : appelant authentifié, mais rôle ou scope insuffisant pour l’opération (BFLA). Ce code ne traduit pas l’appartenance d’un objet.
+- **`404`** : objet inexistant ou hors du périmètre autorisé (BOLA), en lecture comme en écriture. Les causes ne sont pas distinguables.
 
-Enregistrer les mesures envoyées par les montres connectées pour assurer le suivi des patients.
+Les scopes sont distincts pour montre, patient et soignant. Un soignant n’accède qu’à ses patients ; un patient ne gère que ses consentements.
 
-**Réponses de succès**
+Le consentement est vérifié à chaque accès concerné. Là où il est exigé, son absence ou son retrait donne `404` en accès direct ou exclut l’objet d’une collection. Son [périmètre par opération](design.md#périmètre-du-contrôle-du-consentement) reste à harmoniser.
 
-- `201 Created` : Le lot a été validé et enregistré avec toutes ses mesures dans une transaction.
+### Collections et validation
 
-**Réponses d’erreur**
+Les collections ne retournent que les objets accessibles, indépendamment des filtres. Sur Patients et Alertes, un filtre hors périmètre donne une liste vide en `200`.
 
-- `400 Bad Request` : Les données du lot sont invalides ; un seul relevé invalide entraîne le rejet du lot entier.
-- `401 Unauthorized` : L’authentification de l’appelant est invalide ; aucun appelant authentifié ne peut être établi.
-- `403 Forbidden` : L’appelant authentifié n’est pas autorisé à transmettre les mesures.
-- `409 Conflict` : Le `batchId` a déjà été utilisé, que le contenu soit identique ou différent ; aucune nouvelle mesure n’est enregistrée.
+La pagination documentée utilise `page=0` et `size=50` par défaut, avec `size` compris entre `1` et `100`. Les patients, mesures et alertes partagent la même [structure de réponse](design.md#pagination-des-collections). Les listes des consentements et des seuils utilisent `items` sans pagination.
 
-**Règles particulières**
+- **`400`** : corps ou paramètres invalides.
+- **`409`** : conflit documenté, par exemple lot déjà reçu, seuil actif existant ou alerte déjà traitée.
 
-- Le `batchId` identifie un lot de manière unique. Un identifiant inconnu permet de poursuivre l’enregistrement ; tout identifiant déjà enregistré entraîne un conflit, même si le contenu est identique.
-- La validation porte sur tout le lot et l’enregistrement est atomique : toutes les mesures sont enregistrées ou aucune ne l’est.
-- Le lot contient `patientId`, `batchId` et un tableau non vide `measurements`. Chaque relevé exige `horodatage`, `frequenceCardiaque`, `spo2` et `pas` ; `pas` représente les pas depuis le relevé précédent. Le JSON et les types sont décrits dans [api.md](api.md#1-ingestion-des-mesures).
-- Les types d’identifiants, les unités et bornes numériques, l’identification de l’émetteur, son autorisation pour le patient indiqué et la structure de stockage restent à définir.
+### Créations et réponses sans corps
 
----
+Les deux `201` exigent `Location` pour identifier la ressource créée. L’URI du lot reste à définir ; celle du seuil désigne son GET individuel. Cela n’impose pas d’ajouter un endpoint.
 
-#### `GET /patients/{patientId}/measurements`
+Le retrait de consentement renvoie `204` sans corps. Un `304` ne contient pas de corps non plus et répète l’ETag.
 
-**Objectif**
+### Erreurs RFC 9457
 
-Récupérer les mesures d’un patient sur une période donnée pour suivre leur évolution.
+Les erreurs documentées utilisent `application/problem+json` et le schéma `Problem` :
 
-**Réponses de succès**
+- `type` identifie le problème ; `title` en donne un libellé général.
+- `status` correspond au statut HTTP.
+- `detail` et `instance` sont facultatifs.
+- Aucun secret, détail SQL ou donnée de santé ne doit être exposé.
 
-- `200 OK` : Les mesures du patient correspondant à la période et à la page demandées sont récupérées.
+Références : [RFC 9110 — challenge d’authentification](https://www.rfc-editor.org/rfc/rfc9110.html#section-11.6.1) et [RFC 9457 — Problem Details](https://www.rfc-editor.org/rfc/rfc9457.html#section-3.1).
 
-**Réponses d’erreur**
+## Erreurs techniques et décisions ouvertes
 
-- `400 Bad Request` : Les paramètres de période ou de pagination sont invalides, notamment si `size` dépasse 100.
-- `401 Unauthorized` : L’authentification de l’appelant est invalide ; aucun appelant authentifié ne peut être établi.
-- `403 Forbidden` : Le soignant n’a pas les autorisations nécessaires, ne suit pas le patient ou ne dispose pas d’un consentement valide.
-- `404 Not Found` : Le patient demandé est introuvable.
+`405` avec `Allow`, `415` pour un média refusé et `500` pour une erreur interne ne sont pas encore déclarés par opération. Leur ajout reste à valider ; le code existant ne valide pas à lui seul une évolution du contrat.
 
-**Règles particulières**
+`422` n’est pas nécessaire pour remplacer les validations décrites avec `400`. `429` dépendrait d’une limitation de débit, non décidée. `304`, `412` et `428` sont déclarés uniquement pour les seuils.
 
-- L’accès exige à la fois les droits nécessaires, le suivi du patient et un consentement valide.
-- La pagination commence à 0, avec `page=0` et `size=50` par défaut, et un maximum de 100 mesures par page.
-- Les formats des dates et les règles précises de validation de la période restent à définir.
+## Contrat, mock et backend
 
----
+Prism simule le contrat ; ses réponses forcées ne prouvent pas les règles métier. Ses [écarts observés](mock-prism.md#écarts-http-observés) et les preuves sont conservés dans le guide du mock.
 
-#### `GET /patients`
+Le backend possède un [filtre RFC 9457](../backend/README.md#erreurs-http) et une [validation OpenAPI des réponses](../backend/README.md#validation-openapi-des-réponses). Ces mécanismes ne fournissent ni OAuth/JWT ni les contrôles d’accès métier.
 
-**Objectif**
+Les sections suivantes décrivent les comportements attendus. L’[état du backend](../backend/README.md) distingue ce qui est codé et ce qui reste à raccorder.
 
-Afficher les patients suivis par le soignant connecté.
+## `POST /measurements`
 
-**Réponses de succès**
+- `201` : lot validé et enregistré atomiquement, avec `Location`.
+- `400` : données invalides ; un seul relevé invalide fait rejeter tout le lot.
+- `404` : patient inexistant ou non autorisé pour l’émetteur.
+- `409` : `batchId` déjà enregistré, contenu identique ou différent ; aucune mesure supplémentaire.
 
-- `200 OK` : La liste paginée des patients suivis par le soignant connecté est récupérée.
+Les `401/403` concernent ici l’émetteur et son scope montre. Le [guide Mesures](../openapi/measurements/measurements-contract.md#4-réponses-http-prévues) précise les champs requis et les décisions restantes : identité, rattachement, identifiants, unités, bornes, stockage, corps du `201` et URI de `Location`.
 
-**Réponses d’erreur**
+## `GET /patients/{patientId}/measurements`
 
-- `400 Bad Request` : Les paramètres de pagination sont invalides ; la taille maximale documentée est de 100 patients.
-- `401 Unauthorized` : L’authentification de l’appelant est invalide ; aucun appelant authentifié ne peut être établi.
-- `403 Forbidden` : L’appelant authentifié n’est pas autorisé à consulter la liste des patients.
+- `200` : mesures correspondant à la période et à la page demandées.
+- `400` : période ou pagination invalide, notamment `size` hors de l’intervalle `1`–`100`.
+- `404` : patient inexistant, non suivi ou sans consentement valide.
 
-**Règles particulières**
+Les `401/403` concernent le soignant. Les formats des filtres de dates restent ouverts : voir le [guide Mesures](../openapi/measurements/measurements-contract.md#5-consulter-les-mesures-dun-patient).
 
-- Seuls les patients liés au soignant connecté par `SUIVRE` sont retournés.
-- Pagination : `page=0` et `size=50` par défaut, maximum 100 patients par page.
+## `GET /patients`
 
----
+- `200` : liste paginée des patients suivis.
+- `400` : pagination invalide.
 
-#### `GET /patients/{patientId}`
+Les `401/403` concernent le soignant. Les patients sans consentement actif sont exclus avant pagination et comptage, selon le [contrat Patients](../openapi/patients/patients-contract.md#accès-et-format-des-échanges).
 
-**Objectif**
+## `GET /patients/{patientId}`
 
-Consulter les informations d’un patient suivi.
+- `200` : identité du patient suivi.
+- `404` : patient inexistant ou non suivi.
 
-**Réponses de succès**
+Les `401/403` concernent le soignant. L’absence de consentement actif donne également `404`.
 
-- `200 OK` : Les informations du patient suivi sont récupérées.
+## `GET /alerts`
 
-**Réponses d’erreur**
+- `200` : alertes actives et traitées des patients accessibles, filtrées et paginées.
+- `400` : filtres ou pagination invalides.
+- Filtre `patientId` inexistant ou inaccessible : liste vide en `200`, sans élargissement des droits.
 
-- `401 Unauthorized` : L’authentification de l’appelant est invalide ; aucun appelant authentifié ne peut être établi.
-- `403 Forbidden` : Le soignant ne suit pas le patient ou n’a pas les autorisations nécessaires pour consulter ses informations.
-- `404 Not Found` : Le patient demandé est introuvable.
+Les `401/403` concernent le soignant. Le consentement de cette liste reste ouvert : voir le [guide Alertes](../openapi/alerts/alerts-contract.md#lister-les-alertes).
 
-**Règles particulières**
+## `GET /alerts/{alertId}`
 
-- Le soignant doit suivre le patient et disposer des autorisations nécessaires.
-- L’application du consentement aux informations d’identité du patient reste à confirmer ; aucun contrôle supplémentaire n’est décidé ici.
+- `200` : détail de l’alerte.
+- `404` : alerte inexistante, patient non suivi ou consentement valide absent.
 
----
+Les `401/403` concernent le soignant. Le [détail](../openapi/alerts/alerts-contract.md#lire-une-alerte) exige explicitement suivi et consentement.
 
-#### `GET /alerts`
+## `PATCH /alerts/{alertId}`
 
-**Objectif**
+- `200` : alerte passée à `TRAITEE`, avec `AlertDetail`.
+- `400` : statut transmis invalide.
+- `404` : alerte inexistante ou patient non suivi.
+- `409` : alerte déjà traitée ou transition interdite, y compris lors d’un nouvel appel.
 
-Afficher les alertes des patients suivis, qu’elles soient actives ou déjà traitées.
+Les `401/403` concernent le soignant. La frontière `400/409` et le consentement restent à préciser. Le statut commun de l’alerte ne définit pas d’acquittement individuel ; aucune réactivation n’est prévue. Voir les [points ouverts](../openapi/alerts/alerts-contract.md#points-à-valider).
 
-**Réponses de succès**
+## `GET /patients/me/consents`
 
-- `200 OK` : Les alertes des patients suivis sont récupérées selon les filtres et la pagination demandés.
+`200` renvoie les consentements du patient identifié par son jeton, jamais ceux d’un autre patient. Les `401/403` concernent l’authentification et le scope patient, sans identifiant de patient fourni en paramètre.
 
-**Réponses d’erreur**
+Le [JSON de consultation](../openapi/consents/consents-contract.md#consulter-ses-consentements) définit les dates UTC ou null et l’état calculé `ACTIF` ou `INACTIF`.
 
-- `400 Bad Request` : Les filtres ou les paramètres de pagination sont invalides ; la taille maximale documentée est de 100 alertes.
-- `401 Unauthorized` : L’authentification de l’appelant est invalide ; aucun appelant authentifié ne peut être établi.
-- `403 Forbidden` : L’appelant authentifié n’est pas autorisé à consulter les alertes.
+## `DELETE /patients/me/consents/{consentId}`
 
-**Règles particulières**
+- `204` : retrait enregistré, sans corps.
+- `404` : consentement inexistant ou appartenant à un autre patient.
 
-- La liste couvre les alertes actives et traitées, uniquement pour les patients suivis.
-- Filtres facultatifs : patient, statut et période. Pagination : `page=0`, `size=50`, maximum 100 alertes par page.
-- Le contrôle du consentement n’est pas précisé dans le bloc de liste, contrairement au détail ; son application reste à valider.
+Les `401/403` concernent le patient. Le retrait conserve le consentement, sa trace et l’historique des données, tout en bloquant les accès futurs concernés. Un [retrait répété](../openapi/consents/consents-contract.md#retirer-un-consentement) renvoie aussi `204` et conserve une date de fin déjà passée.
 
----
+## `GET /patients/{patientId}/seuils`
 
-#### `GET /alerts/{alertId}`
+- `200` : seuils actifs et désactivés du patient.
+- `404` : patient inexistant ou non suivi.
 
-**Objectif**
+Les `401/403` concernent le soignant. Le suivi et un consentement `ACTIF` sont obligatoires pour les quatre opérations Seuils ; sinon `404`.
 
-Consulter les détails d’une alerte pour identifier le patient concerné et la mesure qui l’a déclenchée.
+## `GET /patients/{patientId}/seuils/{seuilId}`
 
-**Réponses de succès**
+- `200` : seuil et ETag courant.
+- `304` : `If-None-Match` correspond ; aucun corps, ETag répété.
+- `404` : patient inexistant ou non suivi, seuil inexistant ou d’un autre patient.
 
-- `200 OK` : Les détails de l’alerte demandée sont récupérés.
+Les `401/403` concernent le soignant. Évaluer `If-None-Match` après les accès et seulement si la réponse aurait été `200`. Voir le [contrat du cache](../openapi/cache/cache-contract.md).
 
-**Réponses d’erreur**
+## `POST /patients/{patientId}/seuils`
 
-- `401 Unauthorized` : L’authentification de l’appelant est invalide ; aucun appelant authentifié ne peut être établi.
-- `403 Forbidden` : Le soignant ne suit pas le patient concerné, n’a pas les autorisations nécessaires ou ne dispose pas d’un consentement valide.
-- `404 Not Found` : L’alerte demandée est introuvable.
+- `201` : seuil créé actif, avec `Threshold`, `Location` vers son GET et ETag.
+- `400` : propriété obligatoire absente, type invalide, valeur nulle, propriété inconnue ou `valeurMin > valeurMax`.
+- `404` : patient inexistant ou non suivi.
+- `409` : un seuil actif du même type existe déjà pour le patient.
 
-**Règles particulières**
+Les `401/403` concernent le soignant. L’égalité des bornes est autorisée ; voir le [JSON de création](../openapi/thresholds/thresholds-contract.md#créer-un-seuil).
 
-- L’accès au détail exige le suivi du patient, les autorisations nécessaires et un consentement valide.
+## `PATCH /patients/{patientId}/seuils/{seuilId}`
 
----
+- `200` : seuil modifié, représentation complète et ETag.
+- `400` : corps vide, valeur nulle, type invalide, propriété inconnue ou bornes finales invalides.
+- `404` : patient inexistant ou non suivi, seuil inexistant ou d’un autre patient.
+- `409` : activation en conflit avec un autre seuil actif du même type.
+- `412` : `If-Match` ne correspond plus à l’état courant.
+- `428` : `If-Match` absent.
 
-#### `PATCH /alerts/{alertId}`
+Les `401/403` concernent le soignant. L’ordre contractuel retenu est :
 
-**Objectif**
+```text
+401 → 403 → 404 → 428 → 412 → 400 ou 409
+```
 
-Marquer une alerte comme traitée après sa prise en charge par le soignant.
+`If-Match` est déclaré facultatif dans OpenAPI pour laisser le backend produire `428`. Il reste obligatoire dans l’usage de l’API.
 
-**Réponses de succès**
+Après fusion du PATCH avec l’état conservé, le backend vérifie les bornes et l’unicité du seuil actif. Désactiver conserve le seuil ; patient et type de mesure ne sont pas modifiables.
 
-- `200 OK` : L’alerte a été marquée `TRAITEE`.
-
-**Réponses d’erreur**
-
-- `400 Bad Request` : Le statut transmis est invalide ; la valeur de mise à jour prévue est `TRAITEE`.
-- `401 Unauthorized` : L’authentification de l’appelant est invalide ; aucun appelant authentifié ne peut être établi.
-- `403 Forbidden` : L’appelant authentifié n’est pas autorisé à traiter cette alerte, notamment s’il ne suit pas le patient concerné.
-- `404 Not Found` : L’alerte demandée est introuvable.
-- `409 Conflict` : L’alerte est déjà traitée ou la transition de statut demandée est interdite.
-
-**Règles particulières**
-
-- Une alerte est créée `ACTIVE` et peut passer à `TRAITEE`. Une alerte traitée ne peut pas être réactivée et reste dans l’historique.
-- La frontière entre statut invalide (400) et transition interdite (409) reste à préciser pour les cas qui pourraient relever des deux.
-- Le contrôle du consentement n’est pas précisé pour cette modification ; son application reste à valider.
-
----
-
-#### `GET /patients/me/consents`
-
-**Objectif**
-
-Consulter les consentements donnés par le patient connecté.
-
-**Réponses de succès**
-
-- `200 OK` : Les consentements du patient identifié par son authentification sont récupérés.
-
-**Réponses d’erreur**
-
-- `401 Unauthorized` : L’authentification de l’appelant est invalide ; aucun appelant authentifié ne peut être établi.
-- `403 Forbidden` : L’appelant authentifié n’est pas autorisé à consulter les consentements en tant que patient.
-
-**Règles particulières**
-
-- Les consentements sont ceux du patient identifié par son authentification, sans identifiant de patient fourni en paramètre.
-
----
-
-#### `DELETE /patients/me/consents/{consentId}`
-
-**Objectif**
-
-Retirer un consentement précédemment donné pour mettre fin aux accès concernés.
-
-**Réponses de succès**
-
-- `204 No Content` : Le retrait du consentement appartenant au patient connecté est enregistré ; la réponse ne contient pas de corps.
-
-**Réponses d’erreur**
-
-- `401 Unauthorized` : L’authentification de l’appelant est invalide ; aucun appelant authentifié ne peut être établi.
-- `403 Forbidden` : Le consentement existe mais appartient à un autre patient.
-- `404 Not Found` : Le consentement demandé est introuvable.
-
-**Règles particulières**
-
-- La distinction retenue est 403 pour un consentement appartenant à un autre patient, et 404 pour un consentement introuvable.
-- Le retrait conserve la trace du consentement et de son retrait, ainsi que l’historique des données. Il empêche les accès futurs concernés.
-- Le comportement d’un nouveau retrait sur un consentement déjà retiré reste à valider ; aucun code supplémentaire n’est retenu ici.
-
----
-
-#### `GET /patients/{patientId}/seuils`
-
-**Objectif**
-
-Consulter les seuils configurés pour surveiller les mesures d’un patient.
-
-**Réponses de succès**
-
-- `200 OK` : Les seuils configurés pour le patient sont récupérés.
-
-**Réponses d’erreur**
-
-- `401 Unauthorized` : L’authentification de l’appelant est invalide ; aucun appelant authentifié ne peut être établi.
-- `403 Forbidden` : Le soignant ne suit pas le patient ou n’a pas les autorisations nécessaires pour consulter ses seuils.
-- `404 Not Found` : Le patient demandé est introuvable.
-
-**Règles particulières**
-
-- Le soignant doit suivre le patient et disposer des autorisations nécessaires. Les seuils retournés comprennent leur état actif ou désactivé.
-
----
-
-#### `POST /patients/{patientId}/seuils`
-
-**Objectif**
-
-Créer un seuil définissant les limites qui déclenchent des alertes pour les mesures d’un patient.
-
-**Réponses de succès**
-
-- `201 Created` : Le nouveau seuil du patient a été enregistré.
-
-**Réponses d’erreur**
-
-- `400 Bad Request` : Les données du seuil sont invalides ; les critères précis de validation restent à définir.
-- `401 Unauthorized` : L’authentification de l’appelant est invalide ; aucun appelant authentifié ne peut être établi.
-- `403 Forbidden` : Le soignant ne suit pas le patient ou n’a pas les autorisations nécessaires pour créer un seuil.
-- `404 Not Found` : Le patient demandé est introuvable.
-- `409 Conflict` : Un seuil actif du même type existe déjà pour ce patient ; la création est refusée.
-
-**Règles particulières**
-
-- Un seul seuil actif est autorisé par patient et type de mesure. La création est refusée si un seuil actif du même type existe déjà.
-
----
-
-#### `PATCH /patients/{patientId}/seuils/{seuilId}`
-
-**Objectif**
-
-Adapter les valeurs d’un seuil ou l’activer ou le désactiver pour ajuster la surveillance du patient.
-
-**Réponses de succès**
-
-- `200 OK` : Les valeurs ou l’état du seuil ont été modifiés.
-
-**Réponses d’erreur**
-
-- `400 Bad Request` : Les nouvelles données du seuil sont invalides ; les critères précis de validation restent à définir.
-- `401 Unauthorized` : L’authentification de l’appelant est invalide ; aucun appelant authentifié ne peut être établi.
-- `403 Forbidden` : Le soignant n’a pas les autorisations nécessaires ou ne suit pas le patient. Le seuil doit également appartenir au patient indiqué ; le code de refus pour une discordance reste à valider.
-- `404 Not Found` : Le patient ou le seuil demandé est introuvable.
-- `409 Conflict` : L’activation entrerait en conflit avec un autre seuil actif du même type pour ce patient.
-
-**Règles particulières**
-
-- Seuls les champs à modifier sont transmis : minimum, maximum ou état.
-- Un seul seuil actif est autorisé par patient et type ; l’activation est refusée si un autre seuil actif du même type existe déjà.
-- La désactivation conserve le seuil dans l’historique.
-- Le code à retourner si le seuil existe mais appartient à un autre patient reste à valider.
+La [transaction prévue](../openapi/thresholds/thresholds-contract.md#requêtes-conditionnelles-etag) doit réunir contrôle de l’ETag et écriture. L’index unique partiel existe dans la migration ; cela ne prouve ni l’application locale du SQL ni le fonctionnement du PATCH.

@@ -1,15 +1,46 @@
 # Backend Veillo — Infrastructure NestJS
 
-Les six modules métier sont enregistrés dans `AppModule`. Les Controllers délèguent aux Services ; aucune route ni règle métier n’est implémentée par ce squelette.
+Ce guide explique où développer et comment lancer le backend. Les six ressources sont enregistrées dans `AppModule`.
 
-- Mehdy : `patients`, `thresholds`, `consents`.
-- Ethan : `measurements`, `alerts`, `caregivers`.
+- **Mehdy :** `patients`, `thresholds` et `consents`.
+- **Ethan :** `measurements`, `alerts` et `caregivers`.
 
-## Démarrer et vérifier
+L’[architecture du backend](architecture-backend.md) décrit les modules, leurs dépendances et le cheminement HTTP.
 
-Toutes les commandes ci-dessous se lancent depuis la racine du dépôt. Les consultations ont été vérifiées ; installation, démarrage, arrêt, build et tests ne sont pas exécutés lors de cet audit. Voir [le détail des vérifications](../docs/docker.md#10-état-actuel-et-limites).
+Les [choix techniques](../CHOIX_TECHNIQUES.md) justifient les technologies retenues. Les [guides métier](../openapi/architecture-api.md) et les [sources OpenAPI](../openapi/openapi.yaml) définissent les échanges à respecter.
 
-Avec Docker Desktop démarré (commandes de mise en route, non exécutées pendant cet audit) :
+## Routes et traitements présents
+
+Les Services, Repositories et Controllers Patients, Consentements et Seuils sont codés, avec leurs règles d’accès : suivi et consentement actif pour Patients et Seuils, périmètre du patient connecté pour Consentements. Leurs huit routes sont **fermées** : un Guard par ressource répond toujours `401` avec `WWW-Authenticate: Bearer`, car OAuth/JWT n’est pas raccordé. Le PATCH d’un seuil attend en plus le contrôle `If-Match` d’Elamine ; sans lui, le Service refuse l’écriture avec une erreur technique `501`.
+
+Les cinq routes Mesures et Alertes (`POST /measurements`, `GET /patients/{patientId}/measurements`, `GET /alerts`, `GET /alerts/{alertId}` et `PATCH /alerts/{alertId}`) suivent le même schéma : Guard fermé, identité du soignant transmise au Service, suivi et consentement actif exigés pour la consultation et l’acquittement. Les treize routes métier sont donc fermées jusqu’au raccordement de JWT.
+
+Le [Service Soignants](src/features/caregivers/services/caregivers.service.ts) porte le contrôle « suivi et consentement actif » de la consultation des mesures et la sélection des destinataires d’alertes, sans endpoint dédié en V1 : voir le [contrat Soignants](../openapi/caregivers/caregivers-contract.md). Toutes les ressources appliquent la même règle de consentement, définie dans [consent-validity.ts](src/features/consents/consent-validity.ts).
+
+## Environnement technique
+
+Technologies présentes, selon [package.json](package.json) :
+
+- **Node.js `22.x` et npm** ([.nvmrc](.nvmrc) indique `22`).
+- **NestJS `^11.0.1`**, avec Express, et **TypeScript `^5.7.3`**.
+- **Jest `^30.0.0` et Supertest `^7.0.0`** pour les tests.
+- **ESLint `^9.18.0` et Prettier `^3.4.2`** pour la qualité du code.
+- **TypeORM et le pilote PostgreSQL `pg`**, ainsi que `class-validator` et `class-transformer` pour la validation des DTO.
+- Dépendances complémentaires : `reflect-metadata` (`^0.2.2`) et RxJS (`^7.8.1`).
+
+Ces versions sont les contraintes déclarées, pas un relevé des versions installées. [package-lock.json](package-lock.json) verrouille les dépendances utilisées par `npm ci`.
+
+## Prérequis
+
+Toutes les commandes partent de la racine du dépôt.
+
+- **Avec Docker :** Docker Desktop démarré et `.env` renseigné.
+- **Hors conteneur :** Node.js 22, npm et PostgreSQL démarré.
+- Conserver le `.env` existant ; [.env.example](../.env.example) décrit les variables sans secret réel.
+
+## Démarrer avec Docker
+
+Créer `.env` seulement s’il manque, renseigner `DB_PASSWORD`, puis construire et démarrer les services :
 
 ```bash
 [ -f .env ] || cp .env.example .env
@@ -17,9 +48,13 @@ Avec Docker Desktop démarré (commandes de mise en route, non exécutées penda
 docker compose up -d --build
 ```
 
-Si `.env` existe déjà, le conserver. Les ports hôtes sont configurables dans ce fichier. Les commandes, la connexion et les migrations sont détaillées dans [Infrastructure Docker](../docs/docker.md).
+Le backend utilise le port hôte `BACKEND_PORT`, par défaut `3000`. Aucune route n’est déclarée à la racine : `GET /` répond `404`.
 
-Pour développer hors conteneur avec Node.js 22, PostgreSQL doit rester démarré. Arrêter seulement le backend Docker avant de réutiliser son port HTTP (commandes non exécutées pendant cet audit) :
+Les ports, logs, accès PostgreSQL et migrations sont centralisés dans le [guide Docker](../docs/docker.md).
+
+## Développer hors conteneur
+
+PostgreSQL reste démarré. Arrêter seulement le backend Docker avant de réutiliser son port, puis installer les dépendances et lancer NestJS :
 
 ```bash
 docker compose stop backend
@@ -28,13 +63,76 @@ npm --prefix backend run persistence:sync
 (cd backend && node --env-file=../.env node_modules/@nestjs/cli/bin/nest.js start --watch)
 ```
 
-Le serveur utilise `PORT`, ou 3000 par défaut. Sans route déclarée, `/` répond 404.
+Cette commande charge le `.env` racine. Depuis l’hôte, `DB_HOST` et `DB_PORT` ciblent PostgreSQL via son port publié ; dans Docker, Compose fournit `postgres:5432`. NestJS écoute sur `PORT`, ou `3000` par défaut.
 
-```bash
-npm --prefix backend run build
-npm --prefix backend test
-npm --prefix backend run test:infrastructure
-```
+## Travailler dans une ressource
+
+Pour les dossiers, les responsabilités, les dépendances entre modules et le parcours HTTP, suivre l’[architecture backend](architecture-backend.md#modules-et-couches). Les étapes pour [ajouter une fonctionnalité](architecture-backend.md#ajouter-une-fonctionnalité) y sont regroupées.
+
+## Validation des entrées
+
+Le [ValidationPipe global](src/validation.pipe.ts) est raccordé dans [main.ts](src/main.ts). Les DTO d’entrée de Mesures et Alertes utilisent les décorateurs `class-validator` ; une classe TypeScript seule ne suffit pas.
+
+La configuration rejette les propriétés inconnues (`whitelist` et `forbidNonWhitelisted`), active `transform` et désactive les conversions implicites. Les erreurs passent par le gestionnaire global décrit ci-dessous.
+
+## Validation OpenAPI des réponses
+
+[main.ts](src/main.ts) branche `express-openapi-validator` avec le [bundle](../openapi/openapi.bundle.yaml). L’objectif est de détecter une réponse JSON différente du contrat avant son envoi, sans recopier les contraintes dans un autre schéma.
+
+Le [flux HTTP](architecture-backend.md#cheminement-dune-requête) situe ce contrôle par rapport au Controller et au filtre d’erreurs.
+
+**Configuration active :**
+
+- `validateResponses: true` : contrôler les réponses JSON interceptées et leurs statuts.
+- `validateRequests: false` : laisser les entrées au ValidationPipe et aux DTO existants.
+- `validateSecurity: false` : laisser la sécurité aux mécanismes NestJS, sans fournir leur implémentation.
+- `fileUploader: false` : ne pas activer le traitement des fichiers envoyés.
+- `ignoreUndocumented: true` : laisser NestJS gérer les chemins et méthodes absents du contrat.
+
+Les réponses ne sont ni corrigées ni nettoyées automatiquement. Les schémas Mesures sont alignés sur les types entiers, les bornes et le refus des propriétés inconnues des DTO. Le validateur ne complète pas les contraintes des schémas encore ouverts.
+
+**Bundle et Docker :** régénérer puis valider le fichier après une modification des sources selon le [guide du bundle](../openapi/bundle.md#générer-et-mettre-à-jour). Compose le monte en lecture seule dans `/openapi/openapi.bundle.yaml` ; il n’est pas inclus dans l’image seule.
+
+Les [tests HTTP ciblés](test/e2e/openapi-responses.e2e-spec.ts) utilisent le vrai bundle et des Controllers réservés aux tests, sans PostgreSQL. La [commande ciblée](../docs/tests/test-commands.md#cibler-un-fichier) est centralisée dans le guide des commandes de test.
+
+Ils vérifient les réponses conformes ou invalides, les erreurs RFC 9457, les routes non documentées et le passage des réponses `204/304` sans corps. Ils ne prouvent ni les autorisations ni l’ordre métier des contrôles. [Schemathesis](../openapi/schemathesis/schemathesis.md) reste complémentaire pour tester le backend de l’extérieur.
+
+**Limites vérifiées ou relevées dans la bibliothèque :**
+
+- Les headers sortants ne sont pas garantis : le test d’un `201` sans `Location` réussit.
+- Le passage des `204/304` sans corps ne prouve pas leur validation complète.
+- Les schémas ouverts, comme certaines enveloppes de listes, restent peu contrôlés.
+- Le hook JSON natif ignore les réponses `5xx`. Le filtre produit néanmoins un `500` RFC 9457 lorsqu’une autre réponse échoue à la validation.
+- Aucun contrôle de suivi, de consentement, de transaction ou d’ordre des erreurs n’est fourni.
+
+**Vérifications consignées :** 16 tests ciblés réussis. L’image Docker a été construite ; un conteneur temporaire a vérifié le bundle, un `200` conforme, un JSON invalide bloqué en `500` RFC 9457 et une route absente en `404` RFC 9457. Ce module technique n’accède pas à PostgreSQL et ne prouve pas le fonctionnement métier du backend complet.
+
+## Erreurs HTTP
+
+[ProblemDetailsFilter](src/common/http/problem-details.filter.ts) est enregistré globalement dans [main.ts](src/main.ts). Il construit les réponses `application/problem+json` prévues pour les erreurs RFC 9457.
+
+**Comportement du code actuel :**
+
+- `type` utilise une URI stable sous `https://veillo.local/errors`, avec les catégories `validation`, `not-found`, `conflict` et `internal-error`. Les autres statuts utilisent `http-<statut>`.
+- Les réponses peuvent inclure `detail` et `instance`. Le champ `errors` précise les erreurs de validation `400`.
+- Pour les erreurs `500`, les traces sont consignées côté serveur ; elles ne sont pas renvoyées au client.
+
+Ce gestionnaire ne fournit pas l’authentification. OAuth/JWT, les scopes et le raccordement des contrôles métier aux appels HTTP restent à intégrer.
+
+## Pagination
+
+Les consultations des mesures et des alertes utilisent une pagination **par offset** : le code saute `page × size` lignes, puis lit la page demandée. Cela permet d’accéder directement à une page.
+
+**Paramètres définis dans [OpenAPI](../openapi/common/components/parameters/parameters.yaml) :**
+
+- `page` commence à `0`, avec `0` par défaut.
+- `size` vaut `50` par défaut ; hors de l’intervalle `1`–`100`, la requête est refusée avec `400`.
+
+**Structure des réponses :** la [pagination commune](../docs/design.md#pagination-des-collections) fixe `items`, `page`, `size`, `totalItems`, `totalPages` et `links`. Les schémas `PatientPage`, `MeasurementPage` et `AlertPage` la contrôlent dans les [contrats OpenAPI](../openapi/architecture-api.md). Le [générateur de liens](src/common/http/pagination.util.ts) conserve les filtres actifs. Les [DTO Patients](src/features/patients/dto/patient-response.dto.ts), [Mesures](src/features/measurements/dto/measurement-response.dto.ts) et [Alertes](src/features/alerts/dto/alert-response.dto.ts) décrivent ces réponses ; la route Patients reste à implémenter.
+
+**Tri :** les Services Mesures et Alertes et le Repository Patients appliquent l’[ordre fixé](../docs/design.md#tri-des-collections-paginées).
+
+**Accès :** les routes paginées reçoivent l’identité du soignant du Guard, une fois JWT raccordé. Le filtrage d’accès précède le comptage et la pagination.
 
 ## Simuler des montres connectées
 
@@ -56,55 +154,39 @@ npm --prefix backend run iot:simulate
 
 ## Enregistrement des entités
 
-`@nestjs/typeorm` et `typeorm` sont installés. Chaque module importe `TypeOrmModule.forFeature(...)` avec son entrée du registre `src/persistence/feature-entities.generated.ts`. Les listes sont actuellement vides : aucun repository métier n’est créé.
+Le [registre généré](src/persistence/feature-entities.generated.ts) alimente `TypeOrmModule.forFeature(...)` dans chaque ressource. Il enregistre `MeasurementBatch`, `Measurement`, `Alert`, `Caregiver`, `Patient`, `PatientFollow`, `Consent` et `Threshold`. `PatientFollow` mappe la table de jointure `suivre` existante ; il n’ajoute aucune ressource HTTP.
 
-Le registre est généré depuis les dossiers `src/features/<ressource>/entities/`. `persistence:check` a été testé en lecture seule ; `persistence:sync` écrit le registre et n’a pas été exécuté pendant cet audit :
+Les Entities, Repositories, DTO et Services Patients, Consentements et Seuils sont codés. Les Guards fermés remplacent l’authentification absente : les remplacer par la vérification du JWT, qui fournit `request.user`, est le dernier prérequis avant d’ouvrir les routes. La règle de consentement actif est partagée par [consent-validity.ts](src/features/consents/consent-validity.ts).
+
+Le [générateur](scripts/sync-feature-entities.mjs) recherche les fichiers `*.entity.ts`, y compris dans les sous-dossiers. Il reconnaît les classes avec export nommé et décorateur `@Entity()` ou `@ViewEntity()`, importé par nom depuis `typeorm` ; les alias d’import sont acceptés.
+
+Après ajout ou renommage d’une Entity pendant le mode watch :
 
 ```bash
 npm --prefix backend run persistence:sync
 npm --prefix backend run persistence:check
 ```
 
-Le générateur lit les fichiers `*.entity.ts`, y compris les sous-dossiers. Il reconnaît les classes exportées par leur nom et décorées avec `@Entity()` ou `@ViewEntity()`, via un import nommé depuis `typeorm` (alias d’import accepté). Il n’exécute pas les fichiers et ne crée aucune entité.
+`sync` écrit le registre si nécessaire ; `check` vérifie sans écrire. Redémarrer ensuite le serveur. Modifier les champs d’une Entity déjà enregistrée ne demande pas de modifier les modules.
 
-Depuis la racine, les hooks de `npm --prefix backend run build`, `npm --prefix backend start`, `npm --prefix backend run start:dev` et `npm --prefix backend test` synchronisent le registre. Après l’ajout ou le renommage d’une entité pendant le mode watch, relancer `npm --prefix backend run persistence:sync` puis redémarrer le serveur. Les modifications des champs d’une entité déjà enregistrée ne demandent pas de modifier les modules.
+Les hooks de `build`, `start`, `start:dev` et `test` synchronisent aussi le registre. Ne pas l’éditer à la main : le script lit les sources sans les exécuter et ne crée aucune table.
 
-Le fichier généré ne doit pas être édité manuellement. Le périmètre reste limité aux six ressources existantes et à la source de données TypeORM par défaut. Les `EntitySchema`, imports namespace, connexions nommées et réexports d’entités ne sont pas pris en charge par ce générateur.
+Le mécanisme couvre les six ressources et la connexion par défaut. `EntitySchema`, imports namespace, connexions nommées et réexports ne sont pas pris en charge.
 
-## Connexion PostgreSQL et migrations
+## PostgreSQL et migrations
 
-Le pilote `pg` et le module central `DatabaseModule` configurent désormais la connexion avec les variables d’environnement. Dans Compose, le backend utilise `postgres:5432` ; depuis la machine hôte, les paramètres sont ceux du `.env` local.
+[DatabaseModule](src/persistence/database.module.ts) et le pilote `pg` configurent la connexion. Les tables sont créées par les migrations, indépendamment de l’enregistrement des Entities.
 
-Le registre reste vide : les classes préparatoires non décorées ne sont pas enregistrées. Aucune table métier n’est créée. Les futures entités devront comporter leurs colonnes et leur clé primaire validées avant l’ajout de `@Entity()`.
+Les sept migrations présentes contiennent du SQL pour les ressources et leurs associations. Consentements nécessite Patient et Soignant ; `recevoir` nécessite Soignant et Alerte. Vérifier les dépendances et l’historique local avant toute application : la présence du SQL ne prouve pas son exécution sur chaque base.
 
-La configuration commune à NestJS et à la CLI TypeORM conserve `synchronize: false` et `migrationsRun: false`. Les migrations seront générées puis relues et appliquées explicitement ; voir [la procédure](../docs/docker.md#migrations-typeorm).
+La configuration partagée conserve `synchronize: false` et `migrationsRun: false`. Le [guide des migrations](../docs/docker.md#migrations-typeorm) explique création, génération, statut et application.
 
-Les tests unitaires et le test HTTP du squelette remplacent uniquement le module de connexion pour rester indépendants de PostgreSQL. Ils ne constituent pas une preuve de persistance.
-
-## Consulter l’environnement existant
-
-Commandes vérifiées sans changement de données :
+## Build et tests
 
 ```bash
-docker compose config --quiet
-docker compose ps -a
-docker compose logs --tail=30 backend postgres
-docker compose exec -T backend sh -c 'pwd; node --version'
-docker compose exec -T -e PGOPTIONS='-c default_transaction_read_only=on' postgres sh -c 'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\l" -c "\dt public.*"'
-npm --prefix backend run migration:check
-docker compose exec -T -e PGOPTIONS='-c default_transaction_read_only=on' backend npm run migration:show
+npm --prefix backend run build
 ```
 
-Le backend répond sur `http://127.0.0.1:3000` et PostgreSQL sur `127.0.0.1:55432`. Les sources contiennent six squelettes non exécutables avant complétion ; le conteneur actuel n’en contient aucun compilé. Un statut vide dans ce conteneur ne signifie pas que les sources sont vides. Aucun rebuild ni migration n’a été lancé pendant cet audit.
+Les tests sont centralisés dans [test/](test/), selon l’[architecture backend](architecture-backend.md#organisation-des-fichiers). Consulter les [commandes de test](../docs/tests/test-commands.md) pour lancer les suites, cibler un fichier et connaître leurs prérequis et leurs limites.
 
-## Travailler dans une ressource
-
-- `controllers/` : endpoints HTTP et délégation aux Services.
-- `services/` : règles métier et collaboration avec la persistance.
-- `entities/` : véritables classes persistées, avec les décorateurs TypeORM définis à partir du modèle validé.
-- `dto/` : données d’entrée et validation ; un DTO ne constitue pas automatiquement une entité de stockage.
-- `repositories/` : réservé aux besoins spécifiques. Utiliser d’abord les repositories standards de TypeORM, injectés dans le Service une fois une vraie entité et la connexion disponibles. L’accès aux données ne doit pas porter les règles métier.
-
-Les modules exportent uniquement leur Service existant. Ajouter un nouveau Controller, un provider supplémentaire ou une dépendance entre ressources peut toujours nécessiter une modification du module. Ces cas ne sont pas automatisés et doivent être revus pour éviter les dépendances circulaires.
-
-Les commentaires pédagogiques sont limités aux Controllers et Services d’Ethan. Les explications propres aux futurs DTO, Entities et éventuels repositories personnalisés seront placées lors de leur création ; aucun fichier fictif n’est ajouté pour les accueillir.
+Le [guide d’intégration TP5](../docs/tests/integration-testing.md) explique quoi tester et comment isoler les données. [Schemathesis](../openapi/schemathesis/schemathesis.md) explique la vérification de conformité au contrat OpenAPI. Les tests métier avec persistance et la CI restent à développer.

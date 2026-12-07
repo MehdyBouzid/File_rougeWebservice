@@ -1,459 +1,157 @@
-# Conception de l'API REST — Veillo
+# Conception de l’API REST — Veillo
 
-Ce document présente les endpoints de l'API Veillo, leur rôle et leur fonctionnement. Les choix sont définis progressivement avec l'équipe.
+Cette vue d’ensemble présente les parcours et les 13 opérations de Veillo. Les YAML sont la référence contractuelle ; les guides par domaine expliquent les JSON et les règles en détail.
 
-Les réponses HTTP sont regroupées dans la [revue des réponses HTTP](api-review.md).
+- **Modèle et décisions :** [conception](design.md).
+- **Statuts et en-têtes :** [revue HTTP](api-review.md).
+- **Organisation des YAML :** [architecture OpenAPI](../openapi/architecture-api.md).
+- **Génération et validation :** [outillage TP3](outillage-tp3.md).
 
-L’[organisation du contrat OpenAPI et les commandes de validation](outillage-tp3.md#1-organisation-du-contrat-openapi) sont décrites dans le guide d’outillage du TP3.
+Ces parcours décrivent la cible. Consulter le [backend](../backend/README.md) pour distinguer le code présent des fonctionnalités restant à développer.
 
 ## Contrats par domaine
 
-Les guides suivants regroupent les routes, les JSON définis, les réponses prévues et les points ouverts utiles à chaque domaine :
+- [Mesures : ingestion IoT et consultation](../openapi/measurements/measurements-contract.md).
+- [Patients](../openapi/patients/patients-contract.md).
+- [Alertes](../openapi/alerts/alerts-contract.md).
+- [Consentements](../openapi/consents/consents-contract.md).
+- [Seuils](../openapi/thresholds/thresholds-contract.md).
+- [Cache HTTP des seuils](../openapi/cache/cache-contract.md).
+- [Soignant : rôle interne, sans endpoint dédié en V1](../openapi/caregivers/caregivers-contract.md).
 
-- [Mesures : ingestion IoT et consultation](contrats/mesures.md).
-- [Patients](contrats/patients.md).
-- [Alertes](contrats/alertes.md).
-- [Consentements](contrats/consentements.md).
-- [Seuils](contrats/seuils.md).
+## Règles d’accès communes
 
----
+Chaque type de client possède des scopes distincts : montre pour l’ingestion, patient pour ses consentements, soignant pour les consultations et la gestion de ses patients. Les noms définitifs et le rattachement des identités OAuth restent à valider.
+
+Les collections ne retournent que les objets accessibles, quels que soient les filtres. Un filtre sur un patient hors périmètre donne une liste vide ; il ne donne aucun droit supplémentaire.
+
+Le consentement doit être vérifié à chaque accès concerné. Le [périmètre encore ouvert](design.md#périmètre-du-contrôle-du-consentement) reste signalé dans les guides. Là où il est exigé, son absence exclut l’objet de la collection ou donne `404` en accès direct.
+
+La [revue HTTP](api-review.md#règles-http-communes) précise la distinction entre `401`, `403` et `404`.
 
 ## 1. Ingestion des mesures
 
 ### `POST /measurements`
 
-**Objectif**
+Le simulateur envoie un lot toutes les minutes pour un seul patient. `patientId`, `batchId` et `measurements` non vide sont obligatoires.
 
-Enregistrer les mesures envoyées par les montres connectées pour assurer le suivi des patients.
-
-**Appelant :** Simulateur IoT.
-
-**Données reçues**
-
-- `patientId` : identifiant du patient auquel toutes les mesures du lot sont rattachées.
-- `batchId` : identifiant unique du lot.
-- `measurements` : tableau non vide de relevés contenant chacun :
-  - `horodatage` : chaîne de date et heure au format RFC 3339, avec un fuseau horaire.
-  - `frequenceCardiaque` : nombre.
-  - `spo2` : nombre représentant la saturation en oxygène.
-  - `pas` : entier, nombre de pas depuis le relevé précédent, et non un compteur cumulé.
-
-Les trois champs du lot et les quatre champs de chaque relevé sont obligatoires. Le type et le format des identifiants, les unités et les bornes numériques restent à préciser.
-
-Exemple de lot fictif envoyé par le simulateur toutes les minutes :
-
-```json
-{
-  "patientId": "patient-001",
-  "batchId": "lot-001",
-  "measurements": [
-    {
-      "horodatage": "2026-11-19T10:00:00Z",
-      "frequenceCardiaque": 75,
-      "spo2": 98,
-      "pas": 120
-    }
-  ]
-}
+```text
+émetteur authentifié → scope montre → patient autorisé
+→ validation du lot → contrôle de batchId → enregistrement atomique
+→ évaluation des seuils
 ```
 
-Les identifiants de cet exemple n’imposent ni préfixe ni format définitif. Chaque nouveau lot utilise un nouveau `batchId` ; renvoyer un lot déjà enregistré entraîne un conflit.
+Un relevé invalide fait rejeter tout le lot. Un `batchId` déjà enregistré donne `409`, même avec un contenu identique ; aucune nouvelle mesure n’est ajoutée.
 
-**Traitement côté API**
-
-1. Identifier l’émetteur authentifié, vérifier qu’il est autorisé à transmettre pour le `patientId` indiqué et rattacher toutes les mesures à ce patient. Les modalités d’identification et d’autorisation restent à définir.
-2. Vérifier les données reçues. Une seule mesure invalide entraîne le rejet du lot entier.
-3. Vérifier le `batchId`, qui identifie de manière unique le lot :
-   - S’il n’existe pas, poursuivre l’enregistrement du lot.
-   - S’il est déjà enregistré avec un contenu identique, rejeter la requête sans enregistrer de nouvelles mesures.
-   - S’il est déjà enregistré avec un contenu différent, rejeter également la requête sans enregistrer de nouvelles mesures.
-4. Enregistrer le lot et toutes ses mesures dans PostgreSQL, au sein d’une transaction : toutes les mesures sont enregistrées ou aucune ne l’est. La structure de stockage des lots reste à définir.
-5. Vérifier les seuils applicables.
-
----
+Le [guide Mesures](../openapi/measurements/measurements-contract.md#1-envoyer-un-lot) contient le JSON complet et la signification des champs. Le rattachement de l’émetteur au patient, le stockage des lots et les garanties entre persistance et alertes restent à préciser dans la [conception](design.md#contrats-techniques).
 
 ## 2. Consultation des mesures
 
 ### `GET /patients/{patientId}/measurements`
 
-**Objectif**
+Le soignant consulte une période de mesures pour un patient qu’il suit, avec un consentement valide. Le patient inexistant, non suivi ou sans consentement valide donne `404`.
 
-Récupérer les mesures d’un patient sur une période donnée pour suivre leur évolution.
-
-**Appelant :** Soignant autorisé.
-
-**Paramètres**
-
-- `patientId` : identifiant du patient (chemin).
-- `startDate` : début de la période (requête).
-- `endDate` : fin de la période (requête).
-- `page` : numéro de page, à partir de 0 (défaut : `0`).
-- `size` : nombre de mesures par page (défaut : `50`, maximum : `100`).
-
-**Données retournées**
-
-- Horodatage.
-- Fréquence cardiaque.
-- SpO₂.
-- Nombre de pas.
-- Page actuelle, taille de page et nombre total de pages.
-
-**Traitement côté API**
-
-1. Vérifier l'existence du patient.
-2. Vérifier que le soignant suit ce patient.
-3. Vérifier ses autorisations et le consentement.
-4. Valider les paramètres de période et de pagination.
-5. Récupérer les mesures correspondant aux critères demandés.
-
----
+Après les contrôles d’accès, l’API valide les filtres de période et de pagination, puis sélectionne les mesures. Le [guide Mesures](../openapi/measurements/measurements-contract.md#5-consulter-les-mesures-dun-patient) décrit les paramètres et la réponse [paginée](design.md#pagination-des-collections).
 
 ## 3. Liste des patients
 
 ### `GET /patients`
 
-**Objectif**
+Le soignant retrouve les patients liés par `SUIVRE`, avec leurs informations d’identité et une pagination. Un consentement actif est requis ; les patients sans consentement actif sont exclus avant pagination et comptage.
 
-Afficher les patients suivis par le soignant connecté.
+Le [guide Patients](../openapi/patients/patients-contract.md#lister-ses-patients) précise la représentation commune aux éléments de la liste et au détail, ainsi que la réponse [paginée](design.md#pagination-des-collections).
 
-**Appelant :** Soignant autorisé.
-
-**Paramètres**
-
-- `page` : numéro de page, à partir de 0 (défaut : `0`).
-- `size` : nombre de patients par page (défaut : `50`, maximum : `100`).
-
-**Données retournées**
-
-- Identifiant du patient.
-- Nom.
-- Prénom.
-- Date de naissance.
-- Informations de pagination.
-
-**Traitement côté API**
-
-1. Identifier le soignant connecté.
-2. Récupérer uniquement les patients qu'il suit via l'association `SUIVRE`.
-3. Appliquer la pagination.
-
----
-
-## 4. Détail d'un patient
+## 4. Détail d’un patient
 
 ### `GET /patients/{patientId}`
 
-**Objectif**
+Le soignant consulte l’identité d’un patient suivi. Un patient inexistant, non suivi ou sans consentement actif donne `404`.
 
-Consulter les informations d’un patient suivi.
-
-**Appelant :** Soignant autorisé.
-
-**Paramètres**
-
-- `patientId` : identifiant du patient (paramètre de chemin).
-
-**Données retournées**
-
-- Identifiant du patient.
-- Nom.
-- Prénom.
-- Date de naissance.
-
-**Traitement côté API**
-
-1. Vérifier l'existence du patient.
-2. Vérifier que le soignant connecté suit ce patient.
-3. Vérifier ses autorisations.
-4. Retourner les informations du patient.
-
----
+Voir le [guide Patients](../openapi/patients/patients-contract.md#lire-un-patient) pour les informations attendues et les points ouverts.
 
 ## 5. Consultation des alertes
 
 ### `GET /alerts`
 
-**Objectif**
+La liste couvre les alertes actives et traitées des patients suivis. Les filtres patient, statut et période ne peuvent jamais élargir ce périmètre.
 
-Afficher les alertes des patients suivis, qu’elles soient actives ou déjà traitées.
+Le [guide Alertes](../openapi/alerts/alerts-contract.md#lister-les-alertes) présente `AlertSummary`, les filtres et la [pagination](design.md#pagination-des-collections). Le contrôle du consentement reste ouvert.
 
-**Appelant :** Soignant autorisé.
-
-**Paramètres**
-
-- `patientId` : filtrer par patient (facultatif).
-- `status` : filtrer par statut (facultatif).
-- `startDate` : début de la période (facultatif).
-- `endDate` : fin de la période (facultatif).
-- `page` : numéro de page, à partir de 0 (défaut : `0`).
-- `size` : nombre d'alertes par page (défaut : `50`, maximum : `100`).
-
-**Données retournées**
-
-- Identifiant de l'alerte.
-- Identifiant du patient.
-- Nom et prénom du patient.
-- Type de mesure.
-- Date et heure.
-- Statut de l'alerte.
-
-**Traitement côté API**
-
-1. Identifier le soignant connecté.
-2. Récupérer les alertes concernant uniquement les patients qu'il suit.
-3. Appliquer les filtres éventuels.
-4. Appliquer la pagination.
-5. Retourner les alertes correspondantes.
-
----
-
-## 6. Consultation du détail d'une alerte
+## 6. Consultation du détail d’une alerte
 
 ### `GET /alerts/{alertId}`
 
-**Objectif**
+Le soignant consulte `AlertDetail` pour un patient suivi, avec un consentement valide. Une alerte inexistante ou inaccessible donne `404`, sans distinguer les causes.
 
-Consulter les détails d’une alerte pour identifier le patient concerné et la mesure qui l’a déclenchée.
-
-**Appelant :** Soignant autorisé.
-
-**Paramètres**
-
-- `alertId` : identifiant de l'alerte (chemin).
-
-**Données retournées**
-
-- Identifiant de l'alerte.
-- Identifiant du patient.
-- Type de mesure.
-- Valeur mesurée.
-- Valeur du seuil déclenché.
-- Date et heure.
-- Statut de l'alerte.
-
-**Traitement côté API**
-
-1. Identifier le soignant connecté.
-2. Vérifier l'existence de l'alerte.
-3. Vérifier que le soignant suit le patient concerné.
-4. Vérifier ses autorisations et le consentement.
-5. Retourner les détails de l'alerte.
-
----
+Voir le [JSON du détail](../openapi/alerts/alerts-contract.md#lire-une-alerte) et les interprétations encore proposées pour `valeurSeuil` et `horodatage`.
 
 ## Notifications des alertes
 
-**Objectif**
+```text
+dépassement → alerte ACTIVE → notification push générique
+→ le soignant consulte GET /alerts/{alertId}
+```
 
-Informer le soignant lorsqu’une nouvelle alerte est créée pour l’un de ses patients.
+Message prévu : « Une nouvelle alerte nécessite votre attention. Connectez-vous à Veillo pour la consulter. »
 
-**Déclenchement**
+Aucune donnée de santé, identité de patient ou valeur mesurée ne doit figurer dans la notification. Seuls les soignants qui suivent le patient et disposent d’un consentement actif peuvent être sélectionnés comme destinataires.
 
-1. Le backend détecte un dépassement de seuil.
-2. Il crée une alerte avec le statut `ACTIVE`.
-3. Il déclenche une notification push au soignant concerné.
+Le sujet prévoit aussi un webhook signé. Son contrat et son articulation avec le push restent ouverts ; aucune livraison n’est implémentée.
 
-**Contenu**
-
-Message générique : « Une nouvelle alerte nécessite votre attention. Connectez-vous à Veillo pour la consulter. »
-
-Aucune donnée de santé ne doit apparaître dans la notification (patient, mesure ou valeur).
-
-**Consultation**
-
-Le soignant sélectionne une notification et consulte dans l’application les détails de l’alerte correspondante via `GET /alerts/{alertId}`.
-
----
-
-## 7. Acquittement d'une alerte
+## 7. Acquittement d’une alerte
 
 ### `PATCH /alerts/{alertId}`
 
-**Objectif**
+Le soignant marque une alerte comme traitée avec `statut: TRAITEE`. L’alerte conserve son historique et ne peut pas être réactivée ; un nouvel appel sur une alerte déjà traitée donne `409`.
 
-Marquer une alerte comme traitée après sa prise en charge par le soignant.
-
-**Appelant :** Soignant autorisé.
-
-**Paramètres**
-
-- `alertId` : identifiant de l'alerte (chemin).
-
-**Données reçues**
-
-- `statut` : nouveau statut, avec la valeur `TRAITEE`.
-
-**Traitement côté API**
-
-1. Identifier le soignant connecté.
-2. Vérifier l'existence de l'alerte.
-3. Vérifier que le soignant suit le patient concerné.
-4. Vérifier que l'alerte n'a pas déjà été traitée.
-5. Mettre à jour le statut de l'alerte.
-
-**Règles métier**
-
-- Une alerte est créée automatiquement avec le statut `ACTIVE`.
-- Le soignant peut la faire passer à `TRAITEE`.
-- Une alerte traitée ne peut pas être réactivée.
-- Les alertes traitées sont conservées dans l'historique.
-
----
+Le [guide Alertes](../openapi/alerts/alerts-contract.md#marquer-une-alerte-comme-traitée) décrit le corps et la réponse. Le PATCH retourne le même détail que le GET protégé, alors que son contrôle du consentement reste ouvert : cet [écart](design.md#périmètre-du-contrôle-du-consentement) doit être arbitré.
 
 ## 8. Consultation des consentements
 
 ### `GET /patients/me/consents`
 
-**Objectif**
+Le patient connecté consulte ses propres consentements. `me` vient de son identité authentifiée : aucun identifiant de patient n’est fourni en paramètre.
 
-Consulter les consentements donnés par le patient connecté.
-
-**Appelant :** Patient authentifié.
-
-**Paramètres**
-
-Aucun.
-
-**Données retournées**
-
-- Identifiant du consentement.
-- Identifiant du soignant concerné.
-- Date de début.
-- Date de fin, si renseignée.
-- État du consentement.
-
-**Traitement côté API**
-
-1. Identifier le patient connecté à partir de son authentification.
-2. Récupérer ses consentements.
-3. Retourner les informations correspondantes.
-
----
+Chaque consentement présente l’identité minimale du soignant concerné. Le [guide Consentements](../openapi/consents/consents-contract.md#consulter-ses-consentements) précise la réponse, l’état calculé et le retrait.
 
 ## 9. Retrait du consentement
 
 ### `DELETE /patients/me/consents/{consentId}`
 
-**Objectif**
+Le patient retire une autorisation qui lui appartient. L’API conserve le consentement et la trace du retrait, puis bloque les accès futurs concernés sans supprimer les mesures ni leur historique.
 
-Retirer un consentement précédemment donné pour mettre fin aux accès concernés.
-
-**Appelant :** Patient authentifié.
-
-**Paramètres**
-
-- `consentId` : identifiant du consentement à retirer.
-
-**Traitement côté API**
-
-1. Identifier le patient connecté.
-2. Vérifier que le consentement existe et lui appartient.
-3. Enregistrer le retrait en conservant la trace du consentement et de son retrait.
-4. Empêcher les accès futurs aux données concernés par ce consentement.
-
-Le retrait ne supprime ni le consentement ni l’historique des données.
-
----
+Voir le [parcours de retrait](../openapi/consents/consents-contract.md#retirer-un-consentement). Un consentement inexistant ou appartenant à autrui donne `404` ; un retrait répété conserve une date de fin déjà passée et renvoie aussi `204`.
 
 ## 10. Consultation des seuils
 
 ### `GET /patients/{patientId}/seuils`
 
-**Objectif**
+Le soignant consulte les seuils actifs et inactifs du patient suivi. Chaque élément suit `Threshold` ; la réponse utilise `{ "items": [...] }`, sans pagination. Cette collection n’a pas d’ETag.
 
-Consulter les seuils configurés pour surveiller les mesures d’un patient.
+Voir le [guide Seuils](../openapi/thresholds/thresholds-contract.md#lister-les-seuils).
 
-**Appelant :** Soignant autorisé.
+## 11. Détail d’un seuil
 
-**Paramètres**
+### `GET /patients/{patientId}/seuils/{seuilId}`
 
-- `patientId` : identifiant du patient (chemin).
+Le soignant lit un seuil appartenant au patient suivi et obtient son ETag. Après les contrôles d’accès, un `If-None-Match` correspondant donne `304` sans corps ; sinon, `200` renvoie le seuil.
 
-**Données retournées**
+Le [guide Seuils](../openapi/thresholds/thresholds-contract.md#lire-un-seuil) décrit le JSON. Le [contrat du cache](../openapi/cache/cache-contract.md) explique les comparaisons et les en-têtes.
 
-- Identifiant du seuil.
-- Type de mesure.
-- Valeur minimale.
-- Valeur maximale.
-- État (actif ou désactivé).
-
-**Traitement côté API**
-
-1. Vérifier l'existence du patient.
-2. Vérifier que le soignant connecté suit ce patient.
-3. Vérifier ses autorisations.
-4. Récupérer les seuils du patient.
-
----
-
-## 11. Création d'un seuil
+## 12. Création d’un seuil
 
 ### `POST /patients/{patientId}/seuils`
 
-**Objectif**
+Le soignant crée un seuil pour le patient de l’URL. Le backend l’active automatiquement et refuse la création si un seuil actif du même type existe déjà.
 
-Créer un seuil définissant les limites qui déclenchent des alertes pour les mesures d’un patient.
+Le [guide Seuils](../openapi/thresholds/thresholds-contract.md#créer-un-seuil) présente les trois champs obligatoires et la validation des bornes. Le `201` renvoie `Threshold`, `Location` vers le GET individuel et l’ETag.
 
-**Appelant :** Soignant autorisé.
-
-**Paramètres**
-
-- `patientId` : identifiant du patient (chemin).
-
-**Données reçues**
-
-- Type de mesure.
-- Valeur minimale.
-- Valeur maximale.
-
-**Traitement côté API**
-
-1. Vérifier l'existence du patient.
-2. Vérifier que le soignant connecté suit ce patient.
-3. Vérifier ses autorisations.
-4. Valider les valeurs du seuil.
-5. Vérifier qu'aucun seuil actif du même type n'existe déjà pour ce patient. Si c'est le cas, refuser la création : un seul seuil actif est autorisé par patient et par type de mesure.
-6. Enregistrer le nouveau seuil.
-
----
-
-## 12. Modification d'un seuil
+## 13. Modification d’un seuil
 
 ### `PATCH /patients/{patientId}/seuils/{seuilId}`
 
-**Objectif**
+Le soignant transmet les bornes ou l’état à modifier, avec au moins un champ et `If-Match`. Le patient et le type de mesure ne sont pas modifiables.
 
-Adapter les valeurs d’un seuil ou l’activer ou le désactiver pour ajuster la surveillance du patient.
+L’API vérifie les accès, puis les préconditions, avant le contenu et les conflits métier. Elle valide les bornes après combinaison avec les valeurs conservées et maintient l’unicité du seuil actif. Désactiver conserve le seuil.
 
-**Appelant :** Soignant autorisé.
-
-**Paramètres**
-
-- `patientId` : identifiant du patient (chemin).
-- `seuilId` : identifiant du seuil (chemin).
-
-**Données reçues**
-
-- Valeur minimale (facultative).
-- Valeur maximale (facultative).
-- État actif ou désactivé (facultatif).
-
-Seuls les champs à modifier sont transmis.
-
-**Traitement côté API**
-
-1. Vérifier l'existence du patient.
-2. Vérifier que le soignant connecté suit ce patient.
-3. Vérifier que le seuil appartient au patient.
-4. Vérifier ses autorisations.
-5. Valider les nouvelles valeurs.
-6. Appliquer les modifications en respectant les règles suivantes :
-   - Un seul seuil actif est autorisé par patient et par type de mesure.
-   - L'activation est refusée si un autre seuil actif du même type existe déjà.
-   - La désactivation conserve le seuil dans l'historique.
-
----
-
-## 13. Autres endpoints
-
-Les prochains endpoints seront ajoutés progressivement en conservant cette même organisation.
+Le [guide Seuils](../openapi/thresholds/thresholds-contract.md#modifier-un-seuil) contient les exemples et la [transaction prévue](../openapi/thresholds/thresholds-contract.md#requêtes-conditionnelles-etag). Le suivi et un consentement `ACTIF` sont obligatoires pour les quatre opérations Seuils ; sinon `404`. La liste utilise `{ "items": [...] }`, sans pagination, avec les seuils actifs et inactifs.

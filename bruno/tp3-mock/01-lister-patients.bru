@@ -20,7 +20,7 @@ tests {
   });
 
   test("réponse paginée", function() {
-    expect(res.getBody()).to.have.property("items");
-    expect(res.getBody()).to.have.property("pagination");
+    expect(res.getBody()).to.include.all.keys("items", "page", "size", "totalItems", "totalPages", "links");
+    expect(res.getBody().links).to.include.all.keys("self", "next", "prev");
   });
 }

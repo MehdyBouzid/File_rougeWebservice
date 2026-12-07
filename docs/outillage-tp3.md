@@ -1,132 +1,107 @@
 # TP3 — Outillage du contrat OpenAPI
 
-Ce guide permet de valider le contrat OpenAPI 3.1 et de tester ses échanges sans backend. Prérequis : Node.js 22 et `npx`, sans installation globale ; le premier lancement peut télécharger les outils.
+Ce guide explique où modifier le contrat de Veillo, puis comment le valider et l’utiliser sans backend. Pour les essais HTTP et le dépannage Bruno, voir le [guide Prism](mock-prism.md).
 
-## Rôle des outils
+**Prérequis :** Node.js 22, npm avec `npx` et un terminal ouvert à la racine du dépôt. Le premier téléchargement des outils nécessite un accès réseau.
 
-- **OpenAPI** décrit les endpoints, paramètres, données et réponses de l’API.
-- **Spectral** vérifie le contrat et ses règles après modification des sources et régénération du bundle.
-- **Prism** simule l’API à partir du contrat validé, sans lancer NestJS.
-- **Bruno** appelle le mock Prism pour contrôler les statuts, les en-têtes et les corps.
+<a id="1-organisation-du-contrat-openapi"></a>
 
-Flux : `openapi.yaml → Spectral → Prism → Bruno`.
+## Architecture des contrats OpenAPI
 
-## 1. Organisation du contrat OpenAPI
+**OpenAPI 3.1 décrit les échanges HTTP attendus** : routes, paramètres, JSON, réponses et exigences d’accès. Le contrat est organisé par ressource métier.
 
-Le découpage regroupe les opérations par ressource et évite de dupliquer les définitions communes.
-
-Le parent [openapi/openapi.yaml](../openapi/openapi.yaml) est le point d’entrée : informations générales, URI et références aux fichiers enfants. **L’ensemble constitue les sources du contrat.**
-
-### Opérations HTTP : `paths/`
-
-Ces fichiers décrivent les paramètres, corps, réponses et règles des opérations :
-
-- [patients.yaml](../openapi/paths/patients.yaml) : liste et détail des patients suivis.
-- [measurements.yaml](../openapi/paths/measurements.yaml) : ingestion des lots et consultation des mesures d’un patient.
-- [alerts.yaml](../openapi/paths/alerts.yaml) : liste, détail et acquittement des alertes.
-- [consents.yaml](../openapi/paths/consents.yaml) : consultation et retrait des consentements du patient connecté.
-- [seuils.yaml](../openapi/paths/seuils.yaml) : consultation, création et modification des seuils d’un patient.
-
-### Définitions réutilisables : `components/`
-
-Les opérations réutilisent ces définitions au lieu de les recopier :
-
-- [schemas.yaml](../openapi/components/schemas.yaml) : schémas JSON, contraintes définies et formats encore ouverts.
-- [responses.yaml](../openapi/components/responses.yaml) : réponses partagées d’authentification et de ressources introuvables.
-- [parameters.yaml](../openapi/components/parameters.yaml) : identifiants de chemin, filtres et pagination.
-- [security.yaml](../openapi/components/security.yaml) : déclaration Bearer/JWT et choix OAuth restant ouverts.
-- [examples.yaml](../openapi/components/examples.yaml) : exemples fictifs de réponses d’erreur.
-
-### Lire une référence `$ref`
-
-Le parent sélectionne le bloc `ingestion` :
-
-```yaml
-$ref: "./paths/measurements.yaml#/ingestion"
+```text
+openapi.yaml → ressource/paths/ → ressource/components/
+                                       ↓
+                              common/ · security/ · cache/
 ```
 
-L’ingestion réutilise le schéma `MeasurementBatch` pour son corps JSON :
+- **[openapi.yaml](../openapi/openapi.yaml)** : point d’entrée, informations générales et références.
+- **Dossiers métier** : opérations, composants propres à la ressource et `<ressource>-contract.md`. Par exemple, [measurements/](../openapi/measurements/) rassemble le contrat d’ingestion.
+- **[common/](../openapi/common/components/)** : identifiants, types de mesure, pagination et erreurs réellement partagés.
+- **[security/](../openapi/security/components/)** : mécanisme Bearer/JWT. Les permissions provisoires restent dans les opérations.
+- **[cache/](../openapi/cache/)** : ETag, préconditions et réponses conditionnelles des seuils.
+- **[Bundle](../openapi/bundle.md)** : génération du contrat regroupé et utilisation par les outils.
 
-```yaml
-$ref: "../components/schemas.yaml#/MeasurementBatch"
+L’[architecture détaillée](../openapi/architecture-api.md) présente les dossiers, les références `$ref`, un parcours `POST /measurements` et les correspondances avec NestJS.
+
+**Quel fichier modifier ?** Une opération dans le `paths/` de sa ressource ; un JSON dans `components/schemas/` ; une réponse ou un exemple dans son sous-dossier. Les éléments communs restent dans les dossiers transversaux.
+
+```text
+modifier les sources → régénérer le bundle → valider → tester
 ```
 
-Le chemin avant `#` est relatif **au fichier contenant la référence** : `./` désigne son dossier et `../` remonte d’un dossier. Après `#`, le chemin `/MeasurementBatch` sélectionne cette définition à la racine du fichier ciblé.
+Le [guide Spectral](../openapi/spectral.md) explique le lint et sa configuration. Prism charge directement le parent et ses références, comme indiqué dans la section 3.
 
-Les clés `ingestion`, `patientMeasurements`, `collection` et `item` sont des blocs internes, pas des URI supplémentaires.
+Pour les échanges et les décisions encore ouvertes, consulter les contrats [Mesures](../openapi/measurements/measurements-contract.md), [Seuils](../openapi/thresholds/thresholds-contract.md) et [Cache](../openapi/cache/cache-contract.md).
 
-### Maintenance et validation
+Conserver la cohérence avec [design.md](design.md), [api.md](api.md) et [api-review.md](api-review.md). Une réorganisation des fichiers ne valide aucune décision métier ou OAuth encore ouverte.
 
-Le [bundle](../openapi/openapi.bundle.yaml) regroupe les sources dans un seul document, sans changer le contrat. **Il est généré et ne doit pas être modifié manuellement.**
+## 1. Génération du bundle et validation Spectral
 
-1. Modifier les opérations dans `paths/` ; une nouvelle URI nécessite aussi une référence dans le parent.
-2. Modifier les schémas dans `components/schemas.yaml`, en conservant leurs références.
-3. Régénérer le bundle, lancer Spectral, puis Redocly (section 2).
+Après chaque modification des sources :
 
-Dans la configuration actuelle, Spectral rejette les `$ref` des blocs de chemins du parent. Il valide donc le bundle avec [`.spectral.yaml`](../openapi/.spectral.yaml). Redocly et Prism lisent directement le parent.
+1. [Générer le bundle](../openapi/bundle.md#générer-et-mettre-à-jour) : regrouper le contrat avec Redocly.
+2. [Lancer Spectral](../openapi/spectral.md#lancer-les-vérifications) : vérifier le contrat et les règles de Veillo.
 
-Depuis la racine du projet, générer le bundle puis le vérifier avec Spectral :
-
-```bash
-npx @redocly/cli bundle openapi/openapi.yaml -o openapi/openapi.bundle.yaml
-npx @stoplight/spectral-cli lint openapi/openapi.bundle.yaml --ruleset openapi/.spectral.yaml
-```
-
-Vérifier la génération du bundle et l’absence d’erreur Spectral ; examiner les avertissements.
-
-**Résultat historique du découpage : 0 erreur, 0 avertissement Spectral**, avant les évolutions des schémas Mesures et Alertes.
-
-Les règles établies et les décisions ouvertes sont décrites dans [design.md](design.md), [api.md](api.md) et [api-review.md](api-review.md).
-
-Le [guide des mesures](contrats/mesures.md) détaille le JSON d’ingestion retenu et son exemple. **[À VALIDER]** Types et formats d’identifiants, unités, bornes numériques et modalités d’autorisation du simulateur.
+Ces deux guides regroupent les commandes, les résultats attendus et les corrections à effectuer. Les contrôles statiques ne prouvent pas le fonctionnement de NestJS.
 
 ## 2. Documentation Redocly
 
-Depuis la racine, valider le fichier parent et générer la documentation HTML :
+**Redocly vérifie et regroupe les sources, puis peut générer une documentation HTML.** Utiliser le lint pour contrôler le parent et `build-docs` pour produire une page à consulter ou partager.
+
+Depuis la racine :
 
 ```bash
 npx @redocly/cli lint openapi/openapi.yaml
 npx @redocly/cli build-docs openapi/openapi.yaml -o docs/index.html
 ```
 
-Vérifier l’absence d’erreur et examiner les avertissements, puis ouvrir le HTML généré dans un navigateur.
-
-**Résultat déjà consigné : 0 erreur, 2 avertissements** (licence absente, `info-license` ; serveur local, `no-server-example.com`). La génération HTML n’a pas été exécutée lors de cette révision ; [index.html](index.html) est vide.
+**Résultat attendu :** aucune erreur, avertissements examinés et page lisible dans [index.html](index.html). Le fichier versionné est actuellement vide : la page reste à générer.
 
 ## 3. Mock Prism
 
-Depuis la racine, démarrer le mock sur `http://127.0.0.1:4010` :
+**Prism simule les échanges HTTP depuis OpenAPI, sans lancer NestJS.** L’utiliser après validation du contrat pour préparer les clients et tester leurs requêtes.
+
+Depuis la racine :
 
 ```bash
 npx @stoplight/prism-cli mock openapi/openapi.yaml
 ```
 
-Prism doit afficher les **12 opérations** et son adresse d’écoute. Garder ce terminal ouvert pendant les appels ; `Ctrl+C` arrête le mock.
+**Résultat attendu :** 13 opérations annoncées et écoute sur `http://127.0.0.1:4010`. Garder le terminal ouvert ; `Ctrl+C` arrête le mock.
 
-**Résultat historique : 118 appels HTTP identiques avant/après découpage**, soit 12 succès, 43 erreurs forcées et 4 requêtes invalides par version. Ce contrôle précède les schémas actuels des relevés et des alertes. Il ne valide ni ces évolutions ni l’implémentation métier de NestJS.
+Prism vérifie les schémas et renvoie des exemples statiques : le corps reçu ne reflète pas forcément les données envoyées. Sans `Authorization: Bearer …`, il répond `401`.
+
+Il ne vérifie ni signature JWT, ni scopes, ni droits, ni consentement, ni persistance. Il ne prouve pas non plus les doublons, la comparaison des bornes ou l’unicité du seuil actif.
 
 ## 4. Client Bruno
 
-Les requêtes sont dans [bruno/tp3-mock/](../bruno/tp3-mock/). L’environnement [mock.bru](../bruno/environments/mock.bru) fournit `baseUrl = http://127.0.0.1:4010`, `patientId` et un `token` factice.
+**Bruno envoie des requêtes HTTP et vérifie leurs réponses avec des assertions.** L’utiliser une fois Prism démarré.
 
-Avec Prism démarré, exécuter depuis le dossier `bruno/` :
+La collection [tp3-mock/](../bruno/tp3-mock/) contient sept requêtes. L’environnement [mock.bru](../bruno/environments/mock.bru) fournit `baseUrl = http://127.0.0.1:4010`, `patientId`, `seuilId` et un jeton factice.
+
+Dans un second terminal, depuis la racine :
 
 ```bash
+cd bruno
 npx @usebruno/cli run tp3-mock --env mock
 ```
 
-**Bruno n’a pas été réexécuté après le découpage.** Réponses attendues, à vérifier dans le bilan des assertions :
+**Résultat attendu :** statuts, en-têtes et JSON conformes aux assertions. Un échec peut aussi révéler un test obsolète.
 
-- **01 — `listPatients`**, `GET /patients` : `200 OK`. **[À VALIDER]** Le JSON de liste reste ouvert ; l’assertion `items` et `pagination` peut échouer sans violation du contrat par le mock.
-- **02 — `createPatientThreshold`**, `POST /patients/{patientId}/seuils` : `201 Created` avec `Location`.
-- **03 — `ingestMeasurements`**, `POST /measurements` : `400 Bad Request` en `application/problem+json`, car `patientId` est absent.
+Les [cas testés, assertions et limites](mock-prism.md#ce-que-couvrent-les-requêtes-actuelles) sont centralisés dans le guide Prism/Bruno.
 
-La note du fichier Bruno sur le format UUID de `batchId` et la SpO₂ limitée à 100 est obsolète : ces contraintes ne figurent pas dans le contrat.
+## Vérifications consignées
 
-### Que renvoie Prism pour un corps invalide ?
+Le découpage par ressource a été vérifié après résolution des références : **13 opérations, 19 schémas et contrat fonctionnellement équivalent**. Les huit exemples de corps ont été conservés et référencés.
 
-L’en-tête `sl-violations` indique les violations du contrat. Pour la requête 03, Prism utilisait l’exemple `BadRequest` de [examples.yaml](../openapi/components/examples.yaml), conforme à `Problem`. Ce corps statique ne décrit pas l’erreur réelle dans `detail` ; le backend devra produire un détail adapté.
+Redocly et Spectral n’ont signalé aucune erreur. Les avertissements relevés concernent la licence absente, le serveur local et `AlertSummary` non référencé.
 
-Sans en-tête `Authorization: Bearer …`, Prism répond **401**. Il ne vérifie ni la signature des JWT ni les autorisations métier.
+Ces résultats ne sont pas une validation des évolutions suivantes du contrat. Les [preuves HTTP sur Prism et Bruno](mock-prism.md#résultats-et-preuves) précisent les essais et leurs limites ; aucun ne prouve le fonctionnement métier de NestJS.
 
-La capture attendue sous `docs/mock.png` n’est pas présente dans le dépôt.
+## Validation à l’exécution dans NestJS
+
+Spectral et Redocly vérifient les fichiers. Le backend utilise séparément [express-openapi-validator](../backend/README.md#validation-openapi-des-réponses) pour contrôler les réponses JSON émises à partir du bundle.
+
+Les requêtes restent validées par les DTO. Les options, tests réalisés et limites du contrôle des réponses sont décrits dans le guide backend ; [Schemathesis](../openapi/schemathesis/schemathesis.md) vérifie les échanges depuis l’extérieur.
