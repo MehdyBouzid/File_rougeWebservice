@@ -76,3 +76,13 @@ Codex a centralisé les tests dans `backend/test/`, adapté les imports, les con
 Les réponses de l’IA peuvent contenir des erreurs. Nous les relisons et les vérifions, et nous ne retenons une proposition que si nous l’avons comprise.
 
 Les choix techniques, le MCD et les décisions métier restent sous la responsabilité de l’équipe. Les consignes et les documents officiels du formateur restent notre référence.
+
+## Durcissement de l'API et automatisation des contrôles de sécurité
+
+Structuration du document d'analyse de menaces (`docs/threat-model.md`) et du rapport de tri des alertes (`docs/securite.md`).
+
+Assistance à la rédaction des suites de tests e2e TDD (Rate Limiting, Mass Assignment, en-têtes HTTP et journalisation de sécurité).
+
+Génération de la configuration du pipeline GitHub Actions (`.github/workflows/security.yml`) intégrant `npm audit`, Gitleaks et OWASP ZAP.
+
+Part du travail concernée : Aide à la génération des squelettes de configuration, des tests automatisés et de la documentation ; relecture, exécution locale des scans (Semgrep, ZAP, Jest) et validation des correctifs réalisées par l'équipe.

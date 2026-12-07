@@ -1,0 +1,123 @@
+name: Security Checks
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+
+permissions:
+  contents: read
+
+jobs:
+  security:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_DB: veillo
+          POSTGRES_USER: veillo
+          POSTGRES_PASSWORD: ci_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U veillo -d veillo"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: SCA - Audit des dépendances npm
+        working-directory: backend
+        run: npm audit --audit-level=high
+
+      - name: Secret Detection - Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and start API for DAST
+        working-directory: backend
+        env:
+          NODE_ENV: production
+          PORT: 3000
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_NAME: veillo
+          DB_USER: veillo
+          DB_PASSWORD: ci_test_password
+          JWT_SECRET: ci-zap-ephemeral-secret-key
+          CORS_ORIGINS: http://localhost:3000
+          RATE_LIMIT_TTL_MS: 60000
+          RATE_LIMIT_MAX: 5000
+        run: |
+          npm run build
+          npm run migration:run
+          nohup npm run start:prod > /tmp/api.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:3000/patients >/dev/null 2>&1 || [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/patients)" = "401" ]; then
+              echo "API prête"
+              break
+            fi
+            sleep 1
+          done
+
+      - name: DAST - Scan OWASP ZAP API
+        env:
+          JWT_SECRET: ci-zap-ephemeral-secret-key
+        run: |
+          TOKEN=$(node -e '
+            const crypto = require("crypto");
+            const b64 = (obj) => Buffer.from(JSON.stringify(obj)).toString("base64url");
+            const header = b64({ alg: "HS256", typ: "JWT" });
+            const payload = b64({
+              sub: "00000000-0000-4000-8000-000000000001",
+              caregiverId: "00000000-0000-4000-8000-000000000001",
+              patientId: "00000000-0000-4000-8000-000000000002",
+              scopes: ["soignant", "patient", "montre"],
+              exp: Math.floor(Date.now() / 1000) + 3600
+            });
+            const sig = crypto.createHmac("sha256", process.env.JWT_SECRET).update(`${header}.${payload}`).digest("base64url");
+            process.stdout.write(`${header}.${payload}.${sig}`);
+          ')
+          chmod 777 .
+          R="-config replacer.full_list(0)"
+          ZAP_AUTH="$R.description=auth $R.enabled=true $R.matchtype=REQ_HEADER"
+          ZAP_AUTH="$ZAP_AUTH $R.matchstr=Authorization $R.regex=false"
+          ZAP_AUTH="$ZAP_AUTH $R.replacement=Bearer\ $TOKEN"
+          set +e
+          docker run --rm --network host -v "$PWD":/zap/wrk:rw \
+            ghcr.io/zaproxy/zaproxy:stable zap-api-scan.py \
+            -t /zap/wrk/openapi/openapi.bundle.yaml -f openapi -O http://127.0.0.1:3000 \
+            -c /zap/wrk/zap-rules.conf \
+            -r zap-report.html -z "$ZAP_AUTH"
+          ZAP_EXIT=$?
+          set -e
+          echo "ZAP exit code: $ZAP_EXIT"
+          if [ "$ZAP_EXIT" -eq 1 ]; then
+            exit 1
+          fi
+
+      - name: Upload ZAP report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-report
+          path: zap-report.html

@@ -5,8 +5,8 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { verifyBearerJwt } from '../../../common/auth/jwt-verifier.util';
 
-// Contexte interne à alimenter uniquement après vérification de l’identité du patient.
 export interface AuthenticatedPatientRequest extends Request {
   user: { patientId: string };
 }
@@ -14,11 +14,18 @@ export interface AuthenticatedPatientRequest extends Request {
 @Injectable()
 export class ConsentsAccessGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
-    // Refus systématique jusqu’au raccordement de JWT, du scope patient et de son identité métier.
-    context
-      .switchToHttp()
-      .getResponse<Response>()
-      .setHeader('WWW-Authenticate', 'Bearer');
-    throw new UnauthorizedException('Authentification requise.');
+    const http = context.switchToHttp();
+    const request = http.getRequest<AuthenticatedPatientRequest>();
+    const response = http.getResponse<Response>();
+
+    const payload = verifyBearerJwt(request, response, 'patient');
+    const patientId = payload.patientId ?? payload.sub;
+    if (!patientId) {
+      response.setHeader('WWW-Authenticate', 'Bearer');
+      throw new UnauthorizedException('Identifiant patient absent du jeton.');
+    }
+
+    request.user = { patientId };
+    return true;
   }
 }

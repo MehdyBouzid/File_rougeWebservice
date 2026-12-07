@@ -5,9 +5,8 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { verifyBearerJwt } from '../../../common/auth/jwt-verifier.util';
 
-// Contexte interne à remplir par la future authentification vérifiée, jamais par le body,
-// la query ou les headers. Seule la consultation lit `caregiverId` ; l’ingestion n’en dépend pas.
 export interface AuthenticatedMeasurementsRequest extends Request {
   user: { caregiverId: string };
 }
@@ -15,12 +14,24 @@ export interface AuthenticatedMeasurementsRequest extends Request {
 @Injectable()
 export class MeasurementsAccessGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
-    // Refus systématique jusqu’au raccordement de JWT : scope montre pour l’ingestion,
-    // scope soignant pour la consultation, puis rattachement de l’émetteur au patient.
-    context
-      .switchToHttp()
-      .getResponse<Response>()
-      .setHeader('WWW-Authenticate', 'Bearer');
-    throw new UnauthorizedException('Authentification requise.');
+    const http = context.switchToHttp();
+    const request = http.getRequest<AuthenticatedMeasurementsRequest>();
+    const response = http.getResponse<Response>();
+
+    const requiredScope = request.method === 'POST' ? 'montre' : 'soignant';
+    const payload = verifyBearerJwt(request, response, requiredScope);
+
+    if (requiredScope === 'soignant') {
+      const caregiverId = payload.caregiverId ?? payload.sub;
+      if (!caregiverId) {
+        response.setHeader('WWW-Authenticate', 'Bearer');
+        throw new UnauthorizedException(
+          'Identifiant soignant absent du jeton.',
+        );
+      }
+      request.user = { caregiverId };
+    }
+
+    return true;
   }
 }
