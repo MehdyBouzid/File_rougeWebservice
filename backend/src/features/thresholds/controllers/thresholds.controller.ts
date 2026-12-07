@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { CreateThresholdDto } from '../dto/create-threshold.dto';
+import { PatchThresholdDto } from '../dto/patch-threshold.dto';
 import type {
   ThresholdDto,
   ThresholdListDto,
@@ -79,7 +80,7 @@ export class ThresholdsController {
     @Req() request: AuthenticatedThresholdRequest,
     @Param('patientId') patientId: string,
     @Param('seuilId') seuilId: string,
-    @Body() body: unknown,
+    @Body() dto: PatchThresholdDto,
     @Headers('if-match') ifMatch: string | undefined,
   ): Promise<ThresholdDto> {
     // Le Service refuse l’écriture tant que le contrôle If-Match n’est pas raccordé.
@@ -87,7 +88,7 @@ export class ThresholdsController {
       request.user.caregiverId,
       patientId,
       seuilId,
-      body,
+      dto,
       ifMatch,
     );
   }
