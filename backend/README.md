@@ -134,6 +134,24 @@ Les consultations des mesures et des alertes utilisent une pagination **par offs
 
 **Accès :** les routes paginées reçoivent l’identité du soignant du Guard, une fois JWT raccordé. Le filtrage d’accès précède le comptage et la pagination.
 
+## Simuler des montres connectées
+
+Le script IoT Node.js envoie des lots conformes à `POST /measurements`. Il utilise les
+valeurs par défaut `patient-001`, `patient-002` et `patient-003`, trois montres et un
+envoi toutes les 60 secondes.
+
+```bash
+npm --prefix backend run iot:simulate -- --once
+npm --prefix backend run iot:simulate -- --count 5 --patients patient-001,patient-002
+```
+
+Utilisez `API_URL`, `PATIENT_IDS`, `WATCH_COUNT`, `IOT_INTERVAL_MS` ou
+`IOT_AUTHORIZATION` pour configurer le simulateur. Pour un envoi continu :
+
+```bash
+npm --prefix backend run iot:simulate
+```
+
 ## Enregistrement des entités
 
 Le [registre généré](src/persistence/feature-entities.generated.ts) alimente `TypeOrmModule.forFeature(...)` dans chaque ressource. Il enregistre `MeasurementBatch`, `Measurement`, `Alert`, `Caregiver`, `Patient`, `PatientFollow`, `Consent` et `Threshold`. `PatientFollow` mappe la table de jointure `suivre` existante ; il n’ajoute aucune ressource HTTP.
