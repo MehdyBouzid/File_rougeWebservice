@@ -1,0 +1,19 @@
+createPatientThreshold201:
+  description: Le nouveau seuil du patient a été enregistré.
+  content:
+    application/json:
+      schema:
+        $ref: ../schemas/schemas.yaml#/Threshold
+      examples:
+        exemple:
+          $ref: ../examples/examples.yaml#/createPatientThreshold201
+  headers:
+    ETag:
+      $ref: ../../../cache/components/headers/headers.yaml#/ETag
+    Location:
+      description: URI identifiant la ressource créée. Elle désigne le GET individuel du seuil V2.
+      required: true
+      schema:
+        type: string
+        format: uri-reference
+      example: /v2/patients/patient-001/seuils/seuil-001

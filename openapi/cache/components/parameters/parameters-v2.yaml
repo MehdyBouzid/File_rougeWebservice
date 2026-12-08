@@ -1,0 +1,10 @@
+ifMatch:
+  name: If-Match
+  in: header
+  required: true
+  description: ETag fort du seuil lu précédemment. Obligatoire en V2 ; un tag faible, périmé ou mal
+    formé donne 412. Une liste de tags forts ou * est acceptée. Le backend peut répondre 428 si
+    l’en-tête manque.
+  schema:
+    type: string
+  example: '"6498ba75f75d90c189ed5a2bd563d4e58aa21e98d3773ce4e74a5b0f1ac18fd1"'
