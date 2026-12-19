@@ -24,8 +24,14 @@ export class ConsentDto {
   constructor(consent: ConsentWithCaregiver, etat: ConsentState) {
     this.consentId = consent.idConsentement;
     this.soignant = new ConsentCaregiverDto(consent.soignant);
-    this.dateDebut = consent.dateDebut?.toISOString() ?? null;
-    this.dateFin = consent.dateFin?.toISOString() ?? null;
+    this.dateDebut = null;
+    if (consent.dateDebut !== null) {
+      this.dateDebut = consent.dateDebut.toISOString();
+    }
+    this.dateFin = null;
+    if (consent.dateFin !== null) {
+      this.dateFin = consent.dateFin.toISOString();
+    }
     this.etat = etat;
   }
 }

@@ -13,6 +13,7 @@ export interface AuthenticatedPatientRequest extends Request {
 
 @Injectable()
 export class ConsentsAccessGuard implements CanActivate {
+  /** Refuse toute requête (401) tant que l'authentification patient n'est pas raccordée. */
   canActivate(context: ExecutionContext): boolean {
     // Refus systématique jusqu’au raccordement de JWT, du scope patient et de son identité métier.
     context
