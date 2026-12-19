@@ -219,6 +219,23 @@ describe('MeasurementsService', () => {
       expect(caregiversService.hasAccessToPatient).not.toHaveBeenCalled();
     });
 
+    it('renvoie le même 404 pour un patient inaccessible et pour un patientId mal formé', async () => {
+      caregiversService.hasAccessToPatient.mockResolvedValue(false);
+
+      const inaccessible = await service
+        .listPatientMeasurements(CAREGIVER_ID, PATIENT_ID, {})
+        .catch((error: unknown) => error);
+      const malformed = await service
+        .listPatientMeasurements(CAREGIVER_ID, 'patient-001', {})
+        .catch((error: unknown) => error);
+
+      expect(inaccessible).toBeInstanceOf(NotFoundException);
+      expect(malformed).toBeInstanceOf(NotFoundException);
+      expect((inaccessible as NotFoundException).getResponse()).toEqual(
+        (malformed as NotFoundException).getResponse(),
+      );
+    });
+
     it('transmet la période et la pagination, avec page 0 et size 50 par défaut', async () => {
       caregiversService.hasAccessToPatient.mockResolvedValue(true);
       repository.listForPatient.mockResolvedValue([[], 0]);
