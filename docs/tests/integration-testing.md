@@ -1,6 +1,6 @@
 # Tests d’intégration — TP5
 
-Les tests d’intégration vérifient que plusieurs composants fonctionnent ensemble. Dans Veillo, les futurs tests métier doivent relier les requêtes HTTP, les Services et PostgreSQL pour détecter les erreurs que des composants isolés ne révèlent pas.
+Dans Veillo, les futurs tests d’intégration métier doivent relier les requêtes HTTP, les Services et PostgreSQL, pour détecter les erreurs que des composants isolés ne révèlent pas.
 
 ## Où développer ?
 

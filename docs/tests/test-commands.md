@@ -30,13 +30,7 @@ npm --prefix backend run test:integration -- --runInBand
 npm --prefix backend run test:e2e
 ```
 
-Les suites actuelles fonctionnent sans PostgreSQL réel. L’intégration Jest vérifie l’assemblage NestJS avec un double de connexion et découvre les cinq fichiers de tests métier, composés uniquement de TODO :
-
-- [patients.int-spec.ts](../../backend/test/integration/patients.int-spec.ts)
-- [measurements.int-spec.ts](../../backend/test/integration/measurements.int-spec.ts)
-- [thresholds.int-spec.ts](../../backend/test/integration/thresholds.int-spec.ts)
-- [alerts.int-spec.ts](../../backend/test/integration/alerts.int-spec.ts)
-- [consents.int-spec.ts](../../backend/test/integration/consents.int-spec.ts)
+Les suites actuelles fonctionnent sans PostgreSQL réel. L’intégration Jest vérifie l’assemblage NestJS avec un double de connexion et découvre les fichiers `*.int-spec.ts` de [backend/test/integration](../../backend/test/integration/). Les fichiers de tests métier, un par ressource, ne contiennent que des `it.todo`.
 
 Les tests métier avec persistance restent à développer selon le [guide d’intégration](integration-testing.md#tests-métier-à-développer).
 
