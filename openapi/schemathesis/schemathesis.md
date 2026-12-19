@@ -23,12 +23,12 @@ Schemathesis peut explorer exemples, valeurs limites, données invalides et ench
 ## État actuel
 
 - Le contrat est dans [openapi/](..) ; utiliser le [bundle généré](../openapi.bundle.yaml), sans le modifier manuellement.
-- Les routes des six ressources sont codées, mais fermées en `401` par leurs Guards. La sécurité JWT et le raccordement des contrôles d’accès restent à réaliser : voir l’[état du backend](../../backend/README.md).
+- Les routes sont fermées en `401` tant que JWT n’est pas raccordé : voir l’[état du backend](../../backend/README.md#routes-et-traitements-présents).
 - Les tests sont regroupés dans [backend/test/](../../backend/test). L’intégration Jest vérifie l’assemblage avec un double PostgreSQL ; les tests d’intégration métier restent à développer. `--passWithNoTests` est conservé : vérifier le nombre de tests, pas seulement le code de sortie.
 - La configuration et le guide sont regroupés dans ce dossier. Le workflow est réservé mais son job est désactivé ; aucune automatisation des tests n’est opérationnelle.
 - Les résultats et limites Prism/Bruno sont dans [mock-prism.md](../../docs/mock-prism.md#résultats-et-preuves).
 
-Le backend [contrôle déjà ses réponses JSON](../../backend/README.md#validation-openapi-des-réponses) avec `express-openapi-validator`. Schemathesis complète ce contrôle depuis l’extérieur : il peut générer des requêtes, examiner les headers et révéler des chemins non couverts par les tests écrits à la main. Il ne garantit pas les règles métier non exprimées dans OpenAPI.
+Le backend [contrôle déjà ses réponses JSON](../../backend/README.md#validation-openapi-des-réponses) avec `express-openapi-validator`. Schemathesis complète ce contrôle depuis l’extérieur : il peut générer des requêtes, examiner les headers et révéler des chemins non couverts par les tests écrits à la main.
 
 ## Espace de développement
 
@@ -145,7 +145,7 @@ Le [guide d’intégration](../../docs/tests/integration-testing.md#isoler-et-r�
 - **Fuzzing :** générer de nombreuses variantes de requêtes pour explorer des cas difficiles à prévoir à la main.
 - **Tests à état :** enchaîner des opérations en réutilisant les données obtenues aux étapes précédentes, lorsque les liens du contrat le permettent.
 
-Ne pas conserver automatiquement les exclusions Prism. Le backend doit respecter les en-têtes, les préconditions et notre distinction [401 / 403 / 404](../../docs/api-review.md) ; accepter indifféremment `401` ou `403` ne vérifie pas cette politique.
+Ne pas conserver automatiquement les exclusions Prism. Le backend doit respecter les en-têtes, les préconditions et la distinction [401 / 403 / 404](../../docs/api-review.md) ; accepter indifféremment `401` ou `403` ne vérifie pas cette politique.
 
 **À valider :** `--baseline <fichier>` enregistre les échecs acceptés pour ne pas bloquer les essais suivants. L’utiliser seulement après accord de l’équipe, pas pour masquer un défaut.
 

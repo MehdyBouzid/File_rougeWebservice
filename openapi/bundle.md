@@ -8,15 +8,13 @@ Les sources restent [openapi.yaml](openapi.yaml) et les fichiers qu’il référ
 Parent + sources référencées → Redocly → openapi.bundle.yaml
 ```
 
-Redocly suit les `$ref`, les liens entre les définitions, puis regroupe leur contenu. Le bundle peut garder des `$ref` vers des définitions du même fichier.
-
-Les développeurs maintiennent les sources. Redocly produit le bundle à partir de celles-ci.
+Redocly suit les `$ref` puis regroupe leur contenu. Le bundle peut garder des `$ref` vers des définitions du même fichier.
 
 ## Générer et mettre à jour
 
 **Prérequis :** Node.js 22, npm avec `npx` et un terminal ouvert à la racine du dépôt. Le premier téléchargement des outils peut nécessiter un accès réseau.
 
-Régénérer le bundle après chaque modification des sources. Par exemple, après un changement dans le schéma JSON des mesures :
+Régénérer le bundle après chaque modification des sources :
 
 ```bash
 npx @redocly/cli bundle openapi/openapi.yaml -o openapi/openapi.bundle.yaml
