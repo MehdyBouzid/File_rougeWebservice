@@ -123,8 +123,6 @@ Content-Type: application/problem+json
 }
 ```
 
-Les erreurs utilisent `application/problem+json`.
-
 ## Vérifier les accès avant les préconditions
 
 Un `ETag` ne donne aucun droit. Un `304` ou `412` ne doit pas révéler l’état d’un seuil inaccessible.
@@ -146,7 +144,7 @@ Ne pas partager une réponse privée entre utilisateurs ni exposer de donnée de
 
 ## Ce qui reste à développer
 
-Le [guide d’implémentation](../../backend/src/common/cache/cache-implementation.md) indique où développer les utilitaires, leurs tests et leur raccordement. Aucun utilitaire n’est encore implémenté. Le Service Seuils prépare la transaction du PATCH, mais le contrôle `If-Match` et les ETag restent à raccorder ; les routes restent fermées par défaut.
+Le [guide d’implémentation](../../backend/src/common/cache/cache-implementation.md) indique où développer les utilitaires, leurs tests et leur raccordement. Aucun utilitaire n’est encore implémenté. Le Service Seuils prépare la transaction du PATCH ; le contrôle `If-Match` et les ETag restent à raccorder : voir [Routes et traitements présents](../../backend/README.md#routes-et-traitements-présents).
 
 Le [guide des seuils](../thresholds/thresholds-contract.md#requêtes-conditionnelles-etag) décrit la transaction prévue, le verrou de ligne et l’index unique partiel. Leur rôle est distinct : l’`ETag` protège l’état lu, l’index protège l’unicité du seuil actif.
 

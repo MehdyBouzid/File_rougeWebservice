@@ -1,6 +1,6 @@
 # Cache HTTP — Guide d’implémentation
 
-Ce dossier prépare le travail d’Elamine sur le cache HTTP des seuils. Les utilitaires ne sont pas implémentés et aucun Controller ne les utilise encore.
+Ce dossier prépare le cache HTTP des seuils (TP6). Les utilitaires ne sont pas implémentés et aucun Controller ne les utilise encore.
 
 Le [contrat du cache](../../../../openapi/cache/cache-contract.md) reste la référence des échanges HTTP, des règles de sécurité et des décisions ouvertes. Le [contrat Seuils](../../../../openapi/thresholds/thresholds-contract.md#requêtes-conditionnelles-etag) décrit la transaction prévue pour les modifications concurrentes.
 
