@@ -1,6 +1,7 @@
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 
 export class CreateCaregivers1794929035072 implements MigrationInterface {
+  /** Crée les tables SOIGNANT et SUIVRE (association patient-soignant). */
   public async up(queryRunner: QueryRunner): Promise<void> {
     // Prérequis : PATIENT (1794929035067-CreatePatients) pour la table d’association SUIVRE.
     // Le MPD ne précise pas la nullabilité des attributs hors clé primaire.
@@ -36,6 +37,7 @@ export class CreateCaregivers1794929035072 implements MigrationInterface {
     `);
   }
 
+  /** Supprime SUIVRE puis SOIGNANT. */
   public async down(queryRunner: QueryRunner): Promise<void> {
     // Sans CASCADE : consentement et recevoir doivent être retirés avant SOIGNANT.
     await queryRunner.query('DROP TABLE public.suivre');
