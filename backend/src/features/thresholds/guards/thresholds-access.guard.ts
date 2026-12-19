@@ -12,8 +12,9 @@ export interface AuthenticatedThresholdRequest extends Request {
 
 @Injectable()
 export class ThresholdsAccessGuard implements CanActivate {
+  /** Refuse toute requête (401) tant que l'authentification soignant n'est pas raccordée. */
   canActivate(context: ExecutionContext): boolean {
-    // Garder les routes fermées jusqu’au raccordement de JWT et du cache HTTP d’Elamine.
+    // Garder les routes fermées jusqu’au raccordement de JWT et du cache HTTP (TP6).
     context
       .switchToHttp()
       .getResponse<Response>()
