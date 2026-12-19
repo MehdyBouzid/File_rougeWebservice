@@ -6,6 +6,7 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
+import { QueryFailedError } from 'typeorm';
 import { ProblemDetailsFilter } from '../../../../src/common/http/problem-details.filter';
 
 describe('ProblemDetailsFilter', () => {
@@ -99,7 +100,7 @@ describe('ProblemDetailsFilter', () => {
     filter.catch(internalError, host);
 
     expect(loggerSpy).toHaveBeenCalledWith(
-      'Erreur interne du serveur (HTTP 500).',
+      'Erreur interne du serveur (HTTP 500, type : Error).',
     );
     expect(response.status).toHaveBeenCalledWith(500);
     expect(response.json).toHaveBeenCalledWith({
@@ -111,19 +112,78 @@ describe('ProblemDetailsFilter', () => {
     });
   });
   it.each([
-    new InternalServerErrorException('VALEUR_SANTE_FICTIVE'),
-    new Error('VALEUR_SANTE_FICTIVE'),
-    { detail: 'VALEUR_SANTE_FICTIVE' },
-  ])('ne journalise ni exception brute ni URL sensible', (exception) => {
+    [
+      new InternalServerErrorException('VALEUR_SANTE_FICTIVE'),
+      'Erreur interne du serveur (HTTP 500, type : InternalServerErrorException).',
+    ],
+    [
+      new Error('VALEUR_SANTE_FICTIVE'),
+      'Erreur interne du serveur (HTTP 500, type : Error).',
+    ],
+    [
+      { detail: 'VALEUR_SANTE_FICTIVE' },
+      'Erreur interne du serveur (HTTP 500, type : valeur non Error).',
+    ],
+  ])(
+    'ne journalise ni exception brute ni URL sensible',
+    (exception, expectedLog) => {
+      const logger = jest
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => undefined);
+      const { host } = createHost(
+        '/patients/IDENTITE_SENSIBLE/measurements?value=VALEUR_SANTE_FICTIVE',
+      );
+      new ProblemDetailsFilter().catch(exception, host);
+      expect(logger.mock.calls).toEqual([[expectedLog]]);
+    },
+  );
+
+  it('journalise le type et le code PostgreSQL d’une QueryFailedError, sans message ni paramètres', () => {
     const logger = jest
       .spyOn(Logger.prototype, 'error')
       .mockImplementation(() => undefined);
-    const { host } = createHost(
-      '/patients/IDENTITE_SENSIBLE/measurements?value=VALEUR_SANTE_FICTIVE',
+    const { host } = createHost('/patients/IDENTITE_SENSIBLE/seuils');
+    const driverError = Object.assign(
+      new Error('duplicate VALEUR_SANTE_FICTIVE'),
+      {
+        code: '23505',
+      },
     );
+    const exception = new QueryFailedError(
+      'INSERT INTO seuil VALUES ($1)',
+      ['VALEUR_SANTE_FICTIVE'],
+      driverError,
+    );
+
     new ProblemDetailsFilter().catch(exception, host);
+
     expect(logger.mock.calls).toEqual([
-      ['Erreur interne du serveur (HTTP 500).'],
+      [
+        'Erreur interne du serveur (HTTP 500, type : QueryFailedError, code PostgreSQL : 23505).',
+      ],
+    ]);
+    expect(JSON.stringify(logger.mock.calls)).not.toContain(
+      'VALEUR_SANTE_FICTIVE',
+    );
+    expect(JSON.stringify(logger.mock.calls)).not.toContain(
+      'IDENTITE_SENSIBLE',
+    );
+  });
+
+  it('ignore un code de driver qui n’a pas la forme d’un code PostgreSQL', () => {
+    const logger = jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+    const { host } = createHost('/measurements', 'POST');
+    const driverError = Object.assign(new Error('x'), {
+      code: 'VALEUR_SANTE_FICTIVE',
+    });
+    const exception = new QueryFailedError('SELECT 1', [], driverError);
+
+    new ProblemDetailsFilter().catch(exception, host);
+
+    expect(logger.mock.calls).toEqual([
+      ['Erreur interne du serveur (HTTP 500, type : QueryFailedError).'],
     ]);
   });
 });
