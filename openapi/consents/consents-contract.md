@@ -2,7 +2,9 @@
 
 Un consentement représente l’accord d’un patient pour l’accès d’un soignant à ses données. Le patient peut consulter ses accords et en retirer un pour bloquer les accès futurs concernés.
 
-Les routes sont déclarées et fermées par défaut (`401` avec `WWW-Authenticate: Bearer`) jusqu’au raccordement de JWT. Le Service implémente la liste et le retrait transactionnel. Sources : [opérations consentements](paths/consents.yaml), schémas `ConsentList`, `Consent` et `ConsentCaregiver` dans [schemas.yaml](components/schemas/schemas.yaml) et [décision de conception](../../docs/design.md#représentation-des-consentements).
+Le Service implémente la liste et le retrait transactionnel. État des routes : [Routes et traitements présents](../../backend/README.md#routes-et-traitements-présents).
+
+Sources : [opérations consentements](paths/consents.yaml), schémas `ConsentList`, `Consent` et `ConsentCaregiver` dans [schemas.yaml](components/schemas/schemas.yaml) et [décision de conception](../../docs/design.md#représentation-des-consentements).
 
 ## Qui peut agir ?
 
@@ -94,4 +96,4 @@ Les erreurs utilisent `application/problem+json` ; voir la [revue HTTP](../../do
 
 - Format contractuel des identifiants : le schéma `Identifier` partagé reste inchangé.
 - Renouvellement d’un consentement et multiplicité pour un même soignant.
-- Lien entre identité OAuth et patient, selon la [définition de sécurité](../security/components/security.yaml).
+- Fournisseur et flux OAuth, selon la [définition de sécurité](../security/components/security.yaml). Le lien avec le patient suit l’[identité d’authentification](../../docs/design.md#identité-dauthentification).

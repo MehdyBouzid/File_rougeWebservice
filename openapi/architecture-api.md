@@ -66,7 +66,7 @@ Les sous-dossiers restent séparés, même avec un seul fichier. Un fichier peut
 
 Les composants propres à une ressource restent dans cette ressource. Par exemple, `AlertStatus` appartient aux alertes, tandis que `MeasurementType` est commun aux alertes et aux seuils.
 
-**[security/components/security.yaml](security/components/security.yaml)** définit Bearer/JWT. Les permissions provisoires restent dans le bloc `security` des opérations. Fournisseur OAuth, flux et scopes définitifs restent à valider.
+**[security/components/security.yaml](security/components/security.yaml)** définit Bearer/JWT. Les scopes `montre`, `patient` et `soignant` sont déclarés dans le bloc `security` des opérations. Fournisseur et flux OAuth restent à valider.
 
 **[cache/](cache/cache-contract.md)** centralise les requêtes conditionnelles des seuils :
 
@@ -153,7 +153,7 @@ Ces fichiers décrivent les échanges attendus. Ils ne prouvent pas que le backe
 
 ## Vérifier et utiliser le contrat
 
-Le [guide TP3](../docs/outillage-tp3.md) présente le parcours des outils et les commandes du mock. Ce document décrit l’organisation des sources.
+Le [guide TP3](../docs/outillage-tp3.md) présente le parcours des outils et les commandes du mock.
 
 ### Régénérer et valider
 

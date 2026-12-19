@@ -43,7 +43,7 @@ describe('ThresholdsService', () => {
   const transaction = jest.fn();
   let service: ThresholdsService;
   let threshold: Threshold;
-  // Raccord If-Match d’Elamine, pas encore implémenté : simulé pour tester le reste du PATCH.
+  // Raccord If-Match (TP6), pas encore implémenté : simulé pour tester le reste du PATCH.
   const ifMatchSeam = () =>
     service as unknown as { assertIfMatch: (ifMatch?: string) => void };
   const stubIfMatch = () =>
@@ -275,6 +275,22 @@ describe('ThresholdsService', () => {
       expect(repository.save).not.toHaveBeenCalled();
     });
 
+    it('renvoie 404 pour un identifiant de seuil non UUID, sans verrou de ligne ni écriture', async () => {
+      const assertIfMatch = stubIfMatch();
+      await expect(
+        service.updatePatientThreshold(
+          CAREGIVER_ID,
+          PATIENT_ID,
+          'seuil-test',
+          { actif: false },
+          '"test"',
+        ),
+      ).rejects.toThrow(new NotFoundException('Seuil introuvable.'));
+      expect(repository.findForPatientForUpdate).not.toHaveBeenCalled();
+      expect(assertIfMatch).not.toHaveBeenCalled();
+      expect(repository.save).not.toHaveBeenCalled();
+    });
+
     it('propage le 412 du raccord sans traiter le corps', async () => {
       const error = new HttpException('Précondition échouée.', 412);
       jest.spyOn(ifMatchSeam(), 'assertIfMatch').mockImplementation(() => {
@@ -399,6 +415,16 @@ describe('ThresholdsService', () => {
       await expect(
         service.createPatientThreshold(CAREGIVER_ID, PATIENT_ID, createDto),
       ).rejects.toThrow(BadRequestException);
+    });
+
+    it('traduit une capacité NUMERIC dépassée en 400 lors de la modification', async () => {
+      repository.save.mockRejectedValue(databaseError('22003'));
+      await expect(patch({ valeurMax: 99999.99 })).rejects.toThrow(
+        new BadRequestException(
+          'Les bornes dépassent la capacité de stockage du seuil.',
+        ),
+      );
+      expect(repository.save).toHaveBeenCalledTimes(1);
     });
 
     it('ne transforme pas une autre contrainte unique ou une panne en conflit actif', async () => {

@@ -4,7 +4,7 @@
 
 Veillo simule le télésuivi hospitalier de patients à domicile. Les données sont fictives ; le simulateur transmettra les mesures à l’API NestJS/TypeScript, qui les stockera dans PostgreSQL et gérera seuils, alertes et accès autorisés.
 
-Ce document décrit le modèle et les décisions, pas un backend métier terminé. Le [README](../README.md) présente l’état réel et les commandes. Une application mobile externe pourra appeler l’API ; **aucun frontend n’est à développer par l’équipe.**
+Ce document décrit le modèle et les décisions, pas un backend métier terminé. Le [README](../README.md) présente l’état réel et les commandes. **Aucun frontend n’est à développer par l’équipe** : une application mobile externe appellera l’API.
 
 ## 2. Responsabilités des composants
 
@@ -17,11 +17,9 @@ Ce document décrit le modèle et les décisions, pas un backend métier termin�
 
 Le simulateur et le client mobile communiqueront avec l’API en **HTTP/JSON**. Le simulateur enverra les lots ; le client mobile utilisera les opérations de consultation et de gestion selon ses droits.
 
-`Simulateur → HTTP/JSON → API → PostgreSQL`.
+`Simulateur → HTTP/JSON → API → PostgreSQL`. L’accès PostgreSQL reste interne au backend.
 
-L’accès PostgreSQL reste interne au backend.
-
-La documentation API est répartie entre deux documents :
+La documentation API se répartit en deux documents :
 
 - [api.md](api.md) : vue d’ensemble des opérations et des parcours.
 - [api-review.md](api-review.md) : justification des réponses HTTP et points à valider.
@@ -34,19 +32,21 @@ Les requêtes Bruno du TP1 explorent httpbin et HAPI FHIR. Elles ne constituent 
 
 Le MCD, réalisé avec Mocodo, comporte **6 entités et 8 associations**. Aucune association ne possède d’attribut.
 
-- [MCD : entités et associations métier](images/Modele%20Conceptuel%20de%20Donn%C3%A9e%20MCD-veillo.png).
-- [MLD : tables et relations](images/Sch%C3%A9ma%20relationnel%20MLD%20%E2%80%94%20Veillo.png).
-- [MPD : colonnes et types PostgreSQL](images/Sch%C3%A9ma%20MPD%20relationnel%20Veillo.png).
+- [MCD : entités et associations métier](images/veillo-mcd.png).
+- [MLD : tables et relations](images/veillo-mld.png).
+- [MPD : colonnes, types, contraintes et index PostgreSQL](images/veillo-mpd.png).
 
-**Précision des types temporels du MPD :** `MESURE.horodatage` et `ALERTE.horodatage` utilisent `TIMESTAMP WITH TIME ZONE` (instants). `CONSENTEMENT.date_debut` et `date_fin` utilisent `TIMESTAMP WITHOUT TIME ZONE`, avec la convention UTC du projet. `PATIENT.date_naissance` reste de type `DATE`. Ces précisions explicitent les migrations et Entities existantes, sans changer les colonnes ni les relations.
+**Table technique `lot_mesure` :** le MLD et le MPD comptent **9 tables** : les 6 entités, les 2 tables de jointure (`SUIVRE`, `RECEVOIR`) et `lot_mesure`. Cette dernière n’est pas une entité métier et n’apparaît pas au MCD, qui reste inchangé. Elle garantit l’idempotence de l’ingestion : la clé primaire est `batch_id` (`VARCHAR(255)`), avec `id_patient` en clé étrangère vers `PATIENT` et `created_at` (`TIMESTAMP WITH TIME ZONE`, non nul, `DEFAULT NOW()`). Un `batch_id` déjà reçu est refusé par un `409`.
+
+**Précision des types temporels du MPD :** `MESURE.horodatage`, `ALERTE.horodatage` et `LOT_MESURE.created_at` utilisent `TIMESTAMP WITH TIME ZONE` (instants). `CONSENTEMENT.date_debut` et `date_fin` utilisent `TIMESTAMP WITHOUT TIME ZONE`, avec la convention UTC du projet. `PATIENT.date_naissance` reste de type `DATE`. Ces précisions explicitent les migrations et Entities existantes, sans changer les colonnes ni les relations.
 
 Ces modèles décrivent la conception. L’existence des tables sur un poste se vérifie dans PostgreSQL et dans l’historique des migrations.
 
 ### Relations entre les données
 
-Une clé étrangère garantit qu’une référence cible une ligne existante. Dans le MPD, Consentement référence Patient et Soignant.
+Dans le MPD, Consentement référence Patient et Soignant ; Mesure, Seuil et `lot_mesure` référencent Patient, et Alerte référence Mesure et Seuil (clés étrangères). L’`email` du soignant porte une contrainte d’unicité (`UQ`).
 
-Une table de jointure représente une relation plusieurs-à-plusieurs. `SUIVRE` relie ainsi les patients à leurs soignants, sans devenir automatiquement une ressource HTTP.
+`SUIVRE`, table de jointure d’une relation plusieurs-à-plusieurs, relie les patients à leurs soignants sans devenir automatiquement une ressource HTTP.
 
 ### Diagramme de classes Mermaid
 
@@ -110,7 +110,7 @@ classDiagram
 
 ### Le modèle Mocodo
 
-Ce code permet de reproduire le MCD dans Mocodo.
+Source Mocodo du MCD.
 
 ```text mocobo
 %% Veillo - MCD (sujet 6 : telesuivi patient)
@@ -142,6 +142,7 @@ RECEVOIR, 0N SOIGNANT, 0N ALERTE
 
 - **Suivi :** plusieurs soignants par patient et inversement. Aucun historique des suivis, car les fonctionnalités demandées n’en ont pas besoin ; seul le suivi actuel est représenté.
 - **Mesures :** une mesure appartient à un patient et regroupe fréquence cardiaque, SpO₂, nombre de pas et horodatage. Elle peut dépasser plusieurs seuils.
+- **Lots :** un lot reçu est enregistré dans la table technique `lot_mesure` (voir ci-dessus). Un `batchId` déjà reçu est refusé par un `409`, sans entité ni association supplémentaire au MCD.
 - **Seuils :** un minimum et un maximum par patient et type de mesure pour repérer les valeurs anormales. Un seul seuil actif est autorisé pour un même patient et un même type de mesure ; un seuil désactivé est conservé.
 - **Alertes :** chaque alerte est liée à une mesure et à un seuil. Pour garder le modèle simple, aucune date d’envoi ou de lecture n’est conservée. `RECEVOIR` autorise zéro à plusieurs destinataires ; le minimum attendu reste à confirmer.
 - **Consentement :** il relie un patient et un soignant. `date_debut` marque le début de validité ; `date_fin` indique la fin ou le retrait. Le consentement retiré et la trace de son retrait sont conservés, sans supprimer l’historique des données. Cela ne définit pas un historique complet des renouvellements et retraits successifs.
@@ -193,7 +194,7 @@ flowchart TD
 
 L’API devra appliquer les règles suivantes, que le MCD ne suffit pas à exprimer :
 
-- **Mesures :** recevoir les lots du simulateur et associer chaque mesure au patient concerné. Une mesure regroupe fréquence cardiaque, SpO₂, nombre de pas et horodatage.
+- **Mesures :** recevoir les lots du simulateur et associer chaque mesure au patient concerné.
 - **Seuils :** comparer les mesures aux seuils applicables du même patient. Un seul seuil actif est autorisé par patient et type de mesure. La création ou l’activation est refusée si un autre seuil actif du même type existe déjà ; la désactivation conserve le seuil.
 - **Alertes :** créer une alerte `ACTIVE` lorsqu’une mesure dépasse un seuil applicable. L’alerte est liée à cette mesure et à ce seuil, qui doivent appartenir au même patient. Une mesure peut déclencher plusieurs alertes. Le soignant peut passer le statut à `TRAITEE` ; une alerte traitée reste dans l’historique et ne peut pas être réactivée.
 - **Destinataires :** prévenir les soignants concernés par notification push, avec un message générique sans donnée de santé, selon [api.md](api.md#notifications-des-alertes). Seuls les soignants qui suivent le patient et disposent d’un consentement actif de ce patient à l’instant de création de l’alerte peuvent être sélectionnés. Cette règle limite la diffusion aux soignants autorisés.
@@ -298,7 +299,7 @@ Aucun classement personnalisé des accents et des majuscules n’est ajouté : l
 
 ### Cache HTTP des seuils : décisions retenues
 
-Ces décisions sont retenues dans le contrat. Les routes et la logique métier Seuils sont préparées ; le cache HTTP reste à raccorder avant leur ouverture. Le [contrat du cache](../openapi/cache/cache-contract.md) détaille les échanges.
+Ces décisions sont retenues dans le contrat. L’état d’implémentation des Seuils est dans [Routes et traitements présents](../backend/README.md#routes-et-traitements-présents). Le [contrat du cache](../openapi/cache/cache-contract.md) détaille les échanges.
 
 - **Périmètre :** le `GET` individuel, le `POST` et le `PATCH` d’un seuil renvoient un `ETag`. La liste des seuils n’en a pas pour l’instant.
 - **Validateur :** `ETag` fort calculé depuis la représentation, sans colonne de version.
@@ -311,13 +312,13 @@ Ces décisions sont retenues dans le contrat. Les routes et la logique métier S
 
 **Choix retenu : OAuth 2.0 avec des jetons d’accès JWT.** Les scopes seront distincts pour les montres, les patients et les soignants.
 
-Trois notions se complètent :
+Trois notions à distinguer :
 
 - **Authentification :** identifier l’appelant.
 - **Autorisation :** vérifier ses permissions et ses droits sur les ressources demandées. Un scope précise les actions autorisées, pas les patients concernés.
 - **Consentement :** autorisation donnée par un patient à un soignant pour accéder à ses données.
 
-Le backend devra vérifier la signature et la validité des JWT, leurs informations d’autorisation et les droits sur les ressources. Il contrôlera le consentement à chaque accès concerné.
+**Vérification du jeton, imposée par le TP S8 :** l’API vérifie les jetons et n’en émet aucun. Il n’y a ni route d’émission ni route publique. Elle vérifie la signature avec la clé publique (JWKS), impose côté serveur l’algorithme asymétrique RS256 et refuse `none`. Elle contrôle `exp`, `iss` et `aud`, et traduit toute erreur de vérification en `401` `application/problem+json`, jamais en `500`. L’identité (`sub`) et les droits viennent uniquement du jeton vérifié, jamais du corps ni d’un paramètre. Le backend contrôle ensuite le scope, les droits sur l’objet et le consentement à chaque accès concerné.
 
 Codes d’accès retenus, selon les exigences du formateur :
 
@@ -326,13 +327,61 @@ Codes d’accès retenus, selon les exigences du formateur :
 - `404` : objet inexistant ou hors du périmètre autorisé (BOLA), en lecture comme en écriture. Un soignant n’accède qu’à ses patients (`SUIVRE`) et un patient qu’à ses consentements.
 - Les collections ne retournent que les objets accessibles, quels que soient les filtres.
 
+### Identité d’authentification
+
+L’identité d’authentification est séparée de l’identité métier. Une table technique unique, `identite_authentification`, associe le `sub` du jeton à un patient ou à un soignant.
+
+- **Un seul émetteur JWT (hypothèse actuelle) :** `sub` suffit à identifier l’appelant parce que l’API n’accepte qu’un `iss`. Accepter un second émetteur imposerait de revoir cette clé.
+- **Trois types :** `MONTRE` et `PATIENT` désignent un patient, `SOIGNANT` désigne un soignant. Une montre est rattachée à un seul patient.
+- **Vérification à chaque requête :** après le jeton, l’API relit l’association en base. La supprimer coupe l’accès dès la requête suivante, même si le jeton n’a pas expiré.
+- **Droits :** le claim `scope` porte `montre`, `patient` ou `soignant`. Sa cohérence avec le type enregistré en base est vérifiée à chaque requête.
+- **Refus :** `sub` sans association → `401` ; type incompatible avec le scope exigé par l’opération → `403`. Les contrôles d’objet et de consentement viennent ensuite.
+- **Ingestion :** `patientId` désigne la cible. S’il diffère du patient associé à la montre → `404`.
+
+Aucune route ne gère ces associations. Écrire dans la table revient à accorder un accès.
+
+#### Réponses de refus (RFC 6750)
+
+| Situation | Statut | `WWW-Authenticate` |
+|---|---|---|
+| Aucun jeton Bearer | `401` | `Bearer` |
+| Jeton invalide, ou `sub` sans association | `401` | `Bearer error="invalid_token"` |
+| Scope insuffisant, ou type d’identité incompatible | `403` | `Bearer error="insufficient_scope"` |
+| Objet inaccessible ou consentement absent | `404` | aucun |
+
+Les erreurs ne révèlent ni la cause précise du rejet, ni le jeton, ni le `sub`, ni l’existence d’une identité ou d’un objet.
+
+#### Évolutions prévues, non implémentées
+
+- **MCD :** inchangé, il s’agit d’une donnée technique.
+- **MLD :** `identite_authentification (sub, type, #id_patient, #id_soignant)`, clé primaire `sub`.
+- **MPD :** `sub VARCHAR(255)`, `type VARCHAR(8) NOT NULL` limité à `MONTRE`, `PATIENT`, `SOIGNANT`, `id_patient UUID` et `id_soignant UUID` en clés étrangères. Une contrainte `CHECK` impose `id_patient` seul pour `MONTRE` et `PATIENT`, `id_soignant` seul pour `SOIGNANT`.
+- **Migrations :** une nouvelle migration crée la table et ses contraintes, sans modifier les tables existantes.
+
+### Matrice rôles × actions
+
+Chaque type de client a son propre scope. « Non » donne `403` ; « oui » reste soumis au contrôle d’objet (`404` en accès direct, exclusion d’une collection) et au consentement.
+
+| Action | montre | patient | soignant | Contrôle d’objet | Consentement |
+|---|---|---|---|---|---|
+| Envoyer un lot de mesures | oui | non | non | patient associé à l’identité de la montre | non exigé |
+| Lister et consulter les patients | non | non | oui | suivi | exigé |
+| Consulter les mesures d’un patient | non | non | oui | suivi | exigé |
+| Lister les alertes | non | non | oui | suivi | exigé |
+| Consulter une alerte | non | non | oui | suivi | exigé |
+| Acquitter une alerte | non | non | oui | suivi | exigé |
+| Consulter, créer et modifier les seuils | non | non | oui | suivi, seuil du patient | exigé |
+| Consulter et retirer ses consentements | non | oui | non | consentements du patient connecté | sans objet |
+
+Le consentement concerne l’accès du soignant aux données, pas leur collecte par la montre. Voir le [périmètre du contrôle du consentement](#périmètre-du-contrôle-du-consentement).
+
 Les réponses seront limitées aux données nécessaires. Aucune donnée de santé sensible ne devra figurer dans les logs, y compris dans les messages d’erreur.
 
-Pour le mobile, **Authorization Code avec PKCE reste une option recommandée à étudier**. Fournisseur, flux, noms des scopes et lien OAuth–entités métier restent à valider.
+Pour le mobile, **Authorization Code avec PKCE reste une option recommandée à étudier**. Fournisseur et flux restent à valider. Le TP S8 permet de développer et tester sans serveur d’autorisation, avec des jetons de test ; brancher un serveur comme Keycloak y est optionnel.
 
 ## 8. Décisions restant à clarifier
 
-Les points suivants restent ouverts ; ils ne constituent pas des décisions validées.
+Ces points restent ouverts : ce ne sont pas des décisions validées.
 
 ### Consentements
 
@@ -340,18 +389,15 @@ Les points suivants restent ouverts ; ils ne constituent pas des décisions vali
 
 ### Périmètre du contrôle du consentement
 
-La comparaison des contrats fait apparaître les situations suivantes :
+Un soignant doit suivre le patient **et** disposer d’un consentement actif de ce patient :
 
-- **Contrôle explicite :** `GET /patients`, `GET /patients/{patientId}`, `GET /patients/{patientId}/measurements`, `GET /alerts/{alertId}` et les quatre opérations Seuils vérifient le consentement valide, en plus du suivi et des autorisations.
-- **Contrôle non précisé :** la liste des alertes laisse encore ce contrôle ouvert.
+- **Accès concernés :** `GET /patients`, `GET /patients/{patientId}`, `GET /patients/{patientId}/measurements`, les trois opérations Alertes (liste, consultation, acquittement) et les quatre opérations Seuils.
 - **Consentements du patient connecté :** `GET /patients/me/consents` repose sur son authentification pour retrouver ses propres consentements, sans contrôle d’un consentement accordé à un soignant.
-- **Actions du soignant :** le consentement n’est pas explicité pour `PATCH /alerts/{alertId}`. Son application à cette action reste à décider.
+- **Collecte par la montre :** `POST /measurements` n’exige aucun consentement. La montre doit être authentifiée et n’envoyer que pour son patient rattaché.
 
-Là où il est exigé : absence ou retrait → `404` en accès direct, exclusion d’une collection.
+Sans consentement actif : `404` en accès direct, exclusion d’une collection.
 
-**État du code :** toutes les ressources appliquent la règle de consentement actif validée (`dateDebut` vide → `INACTIF`, instant UTC). Les trois routes Alertes l’exigent déjà, sur la liste comme sur le PATCH : ce choix suit le principe du consentement à chaque accès, mais il reste à valider.
-
-**Écart à arbitrer :** le sujet exige le consentement à chaque accès concerné, mais plusieurs contrats le laissent conditionnel. Le PATCH d’alerte retourne notamment le même détail que le GET protégé. Ces passages ne constituent pas une autorisation d’accès sans consentement ; les contrats restent à harmoniser, sans modifier leurs droits ici.
+**État du code :** toutes les ressources appliquent la règle de consentement actif validée (`dateDebut` vide → `INACTIF`, instant UTC), dont les trois routes Alertes.
 
 ### Cache HTTP des seuils
 
@@ -376,9 +422,8 @@ Les [décisions retenues](#cache-http-des-seuils--décisions-retenues) sont dans
 
 ### Contrats techniques
 
-Les contrats documentés sont regroupés dans [api.md](api.md) (endpoints, lots et notifications) et [api-review.md](api-review.md) (réponses HTTP et cas à valider). Les points suivants restent à préciser :
+Contrats documentés : [api.md](api.md) (endpoints, lots, notifications) et [api-review.md](api-review.md) (réponses HTTP, cas à valider). Restent à préciser :
 
-- Le patient d’un lot est ciblé par `patientId`, selon le [contrat Mesures](../openapi/measurements/measurements-contract.md). L’identification de l’émetteur et son autorisation sur ce patient restent à définir, avec les modalités de sécurité de la section 7. Le MCD ne contient pas d’entité dédiée aux comptes.
 - L’ordre et les garanties entre stockage des mesures, évaluation des seuils et création des alertes.
 - Compléter la traduction du modèle en Entities et traitements applicatifs, en vérifiant leur cohérence avec les migrations. Le [registre et le SQL existants](../backend/README.md#enregistrement-des-entités) ne prouvent pas que tous les parcours sont opérationnels.
 - Le webhook signé prévu par le sujet : contrat, destinataire et articulation avec le push restent à définir. Aucune livraison n’est implémentée.

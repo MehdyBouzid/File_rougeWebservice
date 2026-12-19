@@ -2,7 +2,9 @@
 
 Un seuil définit les limites d’un type de mesure pour un patient. Le soignant consulte ces limites, les adapte ou désactive un seuil sans le supprimer.
 
-Les routes sont déclarées, mais fermées par défaut en `401` tant que JWT et le cache HTTP ne sont pas raccordés. Le Service implémente les règles métier ; les réponses conditionnelles ne sont pas encore opérationnelles. Sources : [opérations seuils](paths/seuils.yaml), [schémas JSON](components/schemas/schemas.yaml) et [contrat du cache](../cache/cache-contract.md).
+Les routes sont déclarées, mais fermées par défaut en `401` tant que JWT et le cache HTTP ne sont pas raccordés. Le Service implémente les règles métier ; les réponses conditionnelles ne sont pas encore opérationnelles.
+
+Sources : [opérations seuils](paths/seuils.yaml), [schémas JSON](components/schemas/schemas.yaml) et [contrat du cache](../cache/cache-contract.md).
 
 ## Vue d’ensemble
 
@@ -181,9 +183,12 @@ BEGIN
 COMMIT                → renvoyer le JSON et son ETag
 ```
 
-Le mécanisme prévu utilise `READ COMMITTED`. Une écriture concurrente attend le verrou, puis relit l’état validé. Cette transaction est implémentée dans le Service. La vérification d’`If-Match` reste à raccorder : le Service la placera sur l’état verrouillé, avant toute validation du corps et écriture. En attendant, le PATCH refuse l’écriture avec une exception technique `501` ; ce n’est pas un nouveau comportement contractuel à exposer. Le Guard maintient toutes les routes fermées en `401`.
+- **Isolation :** `READ COMMITTED`. Une écriture concurrente attend le verrou, puis relit l’état validé.
+- **`If-Match` :** la vérification se place sur l’état verrouillé, avant toute validation du corps et toute écriture. Elle reste à raccorder ; en attendant, le PATCH n’écrit pas et lève une exception technique `501`, qui n’est pas un comportement contractuel. L’[état d’implémentation](../../backend/README.md#routes-et-traitements-présents) est centralisé dans le guide backend.
 
-Le verrou d’une ligne ne protège pas deux seuils différents. L’index unique partiel `uq_seuil_actif_patient_type` garantit donc l’unicité sur `(id_patient, type_mesure) WHERE actif`. Le Service traduit une violation PostgreSQL `23505` en `409`.
+**Unicité du seuil actif**
+
+Le verrou d’une ligne ne protège pas deux seuils différents du même patient et du même type. L’index unique partiel `uq_seuil_actif_patient_type` garantit donc l’unicité sur `(id_patient, type_mesure) WHERE actif`. Le Service traduit une violation PostgreSQL `23505` en `409`.
 
 Le SQL de la table, des contrôles de bornes et de l’index existe dans [CreateThresholds](../../backend/src/persistence/migrations/1794929035069-CreateThresholds.ts). Cela ne prouve pas que la migration a été appliquée sur chaque poste, ni que le PATCH ou le cache HTTP fonctionne.
 

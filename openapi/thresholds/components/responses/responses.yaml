@@ -89,7 +89,9 @@ updatePatientThreshold400:
         erreur:
           $ref: ../../../common/components/examples/examples.yaml#/BadRequest
 updatePatientThreshold404:
-  description: Le patient ou le seuil demandé est introuvable.
+  description: Patient ou seuil inexistant, ou hors du périmètre autorisé de l’appelant (BOLA), à
+    savoir patient non suivi, seuil d’un autre patient ou consentement ACTIF absent, expiré ou retiré.
+    Les cas ne sont pas distinguables dans la réponse.
   content:
     application/problem+json:
       schema:

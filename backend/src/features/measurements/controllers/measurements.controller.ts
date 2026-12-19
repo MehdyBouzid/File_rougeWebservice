@@ -9,11 +9,9 @@ import {
   Query,
   Req,
   Res,
-  UseFilters,
   UseGuards,
 } from '@nestjs/common';
 import type { Response } from 'express';
-import { ProblemDetailsFilter } from '../../../common/http/problem-details.filter';
 import {
   type AuthenticatedMeasurementsRequest,
   MeasurementsAccessGuard,
@@ -27,11 +25,11 @@ import type {
 import { MeasurementsService } from '../services/measurements.service';
 
 @Controller()
-@UseFilters(ProblemDetailsFilter)
 @UseGuards(MeasurementsAccessGuard)
 export class MeasurementsController {
   constructor(private readonly measurementsService: MeasurementsService) {}
 
+  /** Reçoit un lot de mesures (201) et renvoie son URL dans l'en-tête `Location`. */
   @Post('measurements')
   @HttpCode(HttpStatus.CREATED)
   async ingestMeasurements(
@@ -46,6 +44,9 @@ export class MeasurementsController {
     return receipt;
   }
 
+  /**
+   * Liste paginée des mesures d'un patient suivi par le soignant, avec filtre de période optionnel.
+   */
   @Get('patients/:patientId/measurements')
   listPatientMeasurements(
     @Req() request: AuthenticatedMeasurementsRequest,

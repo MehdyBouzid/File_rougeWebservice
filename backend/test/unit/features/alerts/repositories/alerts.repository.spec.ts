@@ -133,6 +133,30 @@ describe('AlertsRepository', () => {
     });
   });
 
+  it('insère les alertes directement dans le manager fourni, sans save()', async () => {
+    const insert = jest.fn().mockResolvedValue(undefined);
+    const save = jest.fn();
+    const getRepository = jest.fn().mockReturnValue({ insert, save });
+    const manager = { getRepository } as unknown as EntityManager;
+    const alerts = [{ idAlerte: ALERT_ID, statut: AlertStatus.ACTIVE }];
+
+    await repository.insertAll(manager, alerts);
+
+    expect(getRepository).toHaveBeenCalledWith(Alert);
+    expect(insert).toHaveBeenCalledWith(alerts);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('propage l’erreur d’insertion des alertes', async () => {
+    const error = new Error('violation');
+    const insert = jest.fn().mockRejectedValue(error);
+    const manager = {
+      getRepository: jest.fn().mockReturnValue({ insert }),
+    } as unknown as EntityManager;
+
+    await expect(repository.insertAll(manager, [])).rejects.toBe(error);
+  });
+
   it('n’écrit rien lorsqu’aucun destinataire n’est autorisé', async () => {
     const getRepository = jest.fn();
     const manager = { getRepository } as unknown as EntityManager;

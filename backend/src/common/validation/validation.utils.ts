@@ -11,10 +11,14 @@ const UUID_REGEX =
 const RFC3339_DATE_TIME_REGEX =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})$/;
 
+/** Indique si la chaîne a la forme d'un UUID. */
 export function isUuid(value: string): boolean {
   return UUID_REGEX.test(value);
 }
 
+/**
+ * Indique si la valeur est une date-heure RFC 3339 avec fuseau, dont le jour existe au calendrier.
+ */
 export function isValidRfc3339DateTime(value: unknown): boolean {
   if (typeof value !== 'string') return false;
   const match = RFC3339_DATE_TIME_REGEX.exec(value);
@@ -44,12 +48,15 @@ export function isValidRfc3339DateTime(value: unknown): boolean {
   return !Number.isNaN(Date.parse(value));
 }
 
-export function IsRfc3339DateTime(validationOptions?: ValidationOptions) {
-  return (object: object, propertyName: string) => {
+/** Décorateur class-validator qui exige une date-heure RFC 3339 valide avec fuseau horaire. */
+export function IsRfc3339DateTime(
+  validationOptions?: ValidationOptions,
+): (object: object, propertyName: string) => void {
+  return (object: object, propertyName: string): void => {
     registerDecorator({
       name: 'isRfc3339DateTime',
       target: object.constructor,
-      propertyName,
+      propertyName: propertyName,
       options: validationOptions,
       validator: {
         validate(value: unknown): boolean {
@@ -63,8 +70,13 @@ export function IsRfc3339DateTime(validationOptions?: ValidationOptions) {
   };
 }
 
-export function toStrictQueryInt({ value }: { value: unknown }): unknown {
-  if (value === undefined || value === null || value === '') {
+/**
+ * Convertit en entier une chaîne de query composée uniquement de chiffres. Toute autre valeur reste
+ * inchangée pour que `@IsInt` la refuse.
+ */
+export function toStrictQueryInt(transformParams: { value: unknown }): unknown {
+  const value = transformParams.value;
+  if (value === undefined || value === null) {
     return undefined;
   }
   if (typeof value === 'number') {
@@ -76,12 +88,22 @@ export function toStrictQueryInt({ value }: { value: unknown }): unknown {
   return value;
 }
 
+/**
+ * Convertit les dates de période en `Date` et refuse (400) une date invalide ou un début postérieur
+ * à la fin.
+ */
 export function parseAndValidateDateRange(
   startDate?: string,
   endDate?: string,
 ): { start?: Date; end?: Date } {
-  const start = startDate ? new Date(startDate) : undefined;
-  const end = endDate ? new Date(endDate) : undefined;
+  let start: Date | undefined;
+  if (startDate) {
+    start = new Date(startDate);
+  }
+  let end: Date | undefined;
+  if (endDate) {
+    end = new Date(endDate);
+  }
 
   if (start && Number.isNaN(start.getTime())) {
     throw new BadRequestException('Paramètre startDate invalide.');
@@ -95,5 +117,5 @@ export function parseAndValidateDateRange(
     );
   }
 
-  return { start, end };
+  return { start: start, end: end };
 }

@@ -13,11 +13,15 @@ export class MeasurementsRepository {
     private readonly measurements: Repository<Measurement>,
   ) {}
 
+  /** Indique si le patient existe, lu dans la transaction `manager`. */
   patientExists(manager: EntityManager, patientId: string): Promise<boolean> {
     return manager.existsBy(Patient, { idPatient: patientId });
   }
 
-  // La clé primaire `batch_id` refuse un lot déjà reçu (violation unique 23505).
+  /**
+   * Enregistre le lot reçu. La clé primaire `batch_id` refuse un lot déjà reçu (violation unique
+   * 23505).
+   */
   async registerBatch(
     manager: EntityManager,
     batchId: string,
@@ -25,9 +29,10 @@ export class MeasurementsRepository {
   ): Promise<void> {
     await manager
       .getRepository(MeasurementBatch)
-      .insert({ batchId, idPatient: patientId });
+      .insert({ batchId: batchId, idPatient: patientId });
   }
 
+  /** Enregistre les mesures du lot dans la transaction `manager`. */
   saveAll(
     manager: EntityManager,
     measurements: DeepPartial<Measurement>[],
@@ -35,8 +40,10 @@ export class MeasurementsRepository {
     return manager.getRepository(Measurement).save(measurements);
   }
 
-  // Les plus récentes d'abord ; l'identifiant départage les horodatages égaux : l'ordre
-  // reste stable d'une page à l'autre.
+  /**
+   * Retourne une page de mesures du patient sur la période, avec le total. Les plus récentes d'abord ;
+   * l'identifiant départage les horodatages égaux et rend l'ordre stable d'une page à l'autre.
+   */
   listForPatient(
     patientId: string,
     start: Date | undefined,

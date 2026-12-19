@@ -1,10 +1,26 @@
-import { Column, Entity, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
+import {
+  Check,
+  Column,
+  Entity,
+  JoinColumn,
+  ManyToOne,
+  PrimaryColumn,
+} from 'typeorm';
 import type { Relation } from 'typeorm';
 import { Patient } from '../../patients/entities/patient.entity';
 
+// L'index (id_patient, horodatage DESC) de la migration n'est pas déclaré ici : @Index ne sait
+// pas exprimer DESC. Il reste porté par la migration CreateMeasurements.
 @Entity({ name: 'mesure', schema: 'public' })
+@Check('chk_mesure_fc', 'frequence_cardiaque >= 0')
+@Check('chk_mesure_pas', 'pas >= 0')
+@Check('chk_mesure_spo2', 'spo2 >= 0 AND spo2 <= 100')
 export class Measurement {
-  @PrimaryColumn({ name: 'id_mesure', type: 'uuid' })
+  @PrimaryColumn({
+    name: 'id_mesure',
+    type: 'uuid',
+    primaryKeyConstraintName: 'pk_mesure',
+  })
   idMesure!: string;
 
   @Column({ name: 'horodatage', type: 'timestamptz' })

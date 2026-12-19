@@ -10,8 +10,8 @@ AlertNotFound:
         erreur:
           $ref: ../../../common/components/examples/examples.yaml#/NotFound
 listAlerts200:
-  description: Les alertes des patients suivis sont récupérées selon les filtres et la pagination
-    demandés. Chaque élément de items est décrit par AlertSummary.
+  description: Les alertes des patients suivis ayant un consentement actif sont récupérées selon les filtres
+    et la pagination demandés. Chaque élément de items est décrit par AlertSummary.
   content:
     application/json:
       schema:
