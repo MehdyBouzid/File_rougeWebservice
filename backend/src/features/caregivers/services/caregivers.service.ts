@@ -12,6 +12,10 @@ export class CaregiversService {
     private readonly dataSource: DataSource,
   ) {}
 
+  /**
+   * Indique si le soignant peut lire les données du patient (suivi et consentement actif). Un
+   * identifiant invalide donne `false` sans requête SQL.
+   */
   async hasAccessToPatient(
     caregiverId: string,
     patientId: string,
@@ -26,7 +30,10 @@ export class CaregiversService {
     );
   }
 
-  // À appeler dans une transaction d'écriture, avant de modifier des données du patient.
+  /**
+   * Verrouille le consentement actif du soignant pour ce patient. À appeler dans une transaction
+   * d'écriture, avant de modifier des données du patient.
+   */
   lockActiveConsent(
     manager: EntityManager,
     caregiverId: string,
@@ -39,8 +46,10 @@ export class CaregiversService {
     );
   }
 
-  // Destinataires d’une alerte (RECEVOIR) : les soignants qui suivent le patient avec un
-  // consentement actif à `now`. `manager` garde la lecture dans la transaction d’ingestion.
+  /**
+   * Retourne les destinataires d'une alerte (RECEVOIR) : les soignants qui suivent le patient avec un
+   * consentement actif à `now`. `manager` garde la lecture dans la transaction d'ingestion.
+   */
   async getCaregiversForPatient(
     manager: EntityManager,
     patientId: string,
