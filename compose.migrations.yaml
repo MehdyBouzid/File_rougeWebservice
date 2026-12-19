@@ -3,7 +3,8 @@ services:
   migration-tools:
     profiles: [tools]
     build:
-      context: ./backend
+      context: .
+      dockerfile: backend/Dockerfile
       target: build
     environment:
       DB_HOST: postgres

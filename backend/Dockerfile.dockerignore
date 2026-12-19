@@ -1,0 +1,16 @@
+# Lu par BuildKit à la place d'un .dockerignore : le contexte est la racine du dépôt.
+**/node_modules
+**/dist
+**/coverage
+**/*.log
+**/.DS_Store
+.git
+.github
+**/.env
+**/.env.*
+docs
+bruno
+*.md
+# OpenAPI : seul le bundle est nécessaire à l'exécution
+openapi/**
+!openapi/openapi.bundle.yaml
