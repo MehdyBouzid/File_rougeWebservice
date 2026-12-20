@@ -93,7 +93,7 @@ Le [flux HTTP](architecture-backend.md#cheminement-dune-requête) situe ce contr
 
 Les réponses ne sont ni corrigées ni nettoyées automatiquement. Les schémas Mesures sont alignés sur les types entiers, les bornes et le refus des propriétés inconnues des DTO. Le validateur ne complète pas les contraintes des schémas encore ouverts.
 
-**Bundle et Docker :** régénérer puis valider le fichier après une modification des sources selon le [guide du bundle](../openapi/bundle.md#générer-et-mettre-à-jour). Compose le monte en lecture seule dans `/openapi/openapi.bundle.yaml` ; il n’est pas inclus dans l’image seule.
+**Bundle et Docker :** régénérer puis valider le fichier après une modification des sources selon le [guide du bundle](../openapi/bundle.md#générer-et-mettre-à-jour). Le [Dockerfile](Dockerfile) copie le bundle dans l’image, à `/openapi/openapi.bundle.yaml`, et aucun volume Compose ne le monte. Après une régénération, reconstruire l’image avec `docker compose up -d --build` ; un simple redémarrage garde l’ancien bundle embarqué.
 
 Les [tests HTTP ciblés](test/e2e/openapi-responses.e2e-spec.ts) utilisent le vrai bundle et des Controllers réservés aux tests, sans PostgreSQL. La [commande ciblée](../docs/tests/test-commands.md#cibler-un-fichier) figure dans le guide des commandes de test.
 
@@ -109,7 +109,7 @@ Ils vérifient les réponses conformes ou invalides, les erreurs RFC 9457, les r
 
 **Vérifier :** le fichier [`openapi-responses.e2e-spec.ts`](test/e2e/openapi-responses.e2e-spec.ts) se lance avec la [commande ciblée](../docs/tests/test-commands.md#cibler-un-fichier). Ce module n’accède pas à PostgreSQL et ne prouve pas le fonctionnement métier du backend complet.
 
-**Constat en conteneur (relevé antérieur, non rattaché à un TP) :** l’image Docker du backend a été construite, puis un conteneur temporaire, avec le bundle monté, a vérifié le chargement du bundle, un `200` conforme, un JSON invalide bloqué en `500` RFC 9457 et une route absente en `404` RFC 9457. Ce constat ne couvre ni l’accès à PostgreSQL ni les migrations. Il n’a pas été rejoué depuis ; pour le refaire, démarrer le conteneur avec le bundle monté et rejouer ces quatre contrôles à la main.
+**Constat en conteneur (relevé antérieur, non rattaché à un TP) :** l’image Docker du backend a été construite, puis un conteneur temporaire, avec le bundle disponible à `/openapi/openapi.bundle.yaml`, a vérifié le chargement du bundle, un `200` conforme, un JSON invalide bloqué en `500` RFC 9457 et une route absente en `404` RFC 9457. Ce constat ne couvre ni l’accès à PostgreSQL ni les migrations. Il n’a pas été rejoué depuis ; pour le refaire, démarrer le conteneur depuis une image reconstruite avec le bundle à jour et rejouer ces quatre contrôles à la main.
 
 ## Erreurs HTTP
 
@@ -129,7 +129,7 @@ Les consultations des mesures et des alertes utilisent une pagination **par offs
 
 **Paramètres définis dans [OpenAPI](../openapi/common/components/parameters/parameters.yaml) :**
 
-- `page` commence à `0`, avec `0` par défaut.
+- `page` commence à `0`, avec `0` par défaut ; au-delà de `90071992547409` (`MAX_PAGE`, soit `Number.MAX_SAFE_INTEGER` divisé par `size` maximal, arrondi à l’inférieur), la requête est refusée avec `400`, car le décalage `page × size` ne serait plus un entier exact.
 - `size` vaut `50` par défaut ; hors de l’intervalle `1`–`100`, la requête est refusée avec `400`.
 
 Les deux paramètres sont validés par la classe [PaginationQueryDto](src/common/http/pagination-query.dto.ts), que les DTO de requête de chaque liste étendent. Ils doivent être des entiers ; `toStrictQueryInt` retire les espaces autour de la valeur et accepte les zéros initiaux (` 5 `, `007`).

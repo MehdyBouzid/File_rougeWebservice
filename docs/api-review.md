@@ -18,7 +18,7 @@ Le consentement est vérifié à chaque accès concerné, selon le [périmètre 
 
 ### Collections et validation
 
-Les collections ne retournent que les objets accessibles, indépendamment des filtres. Sur Patients et Alertes, un filtre hors périmètre donne une liste vide en `200`.
+Les collections ne retournent que les objets accessibles, indépendamment des filtres. Sur Alertes, un filtre hors périmètre donne une liste vide en `200` ; `GET /patients` n’accepte que `page` et `size`.
 
 La pagination documentée utilise `page=0` et `size=50` par défaut, avec `size` compris entre `1` et `100`. Les patients, mesures et alertes partagent la même [structure de réponse](design.md#pagination-des-collections). Les listes des consentements et des seuils utilisent `items` sans pagination.
 
