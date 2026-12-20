@@ -46,16 +46,16 @@ Redocly utilise également le parent pour le lint et la documentation HTML dans 
 
 ## Disponibilité dans Docker
 
-[compose.yaml](../compose.yaml) rend le bundle accessible dans le conteneur à l’emplacement `/openapi/openapi.bundle.yaml`, en lecture seule.
+Le [Dockerfile](../backend/Dockerfile) copie le bundle dans l’image, à l’emplacement `/openapi/openapi.bundle.yaml`. [compose.yaml](../compose.yaml) ne monte aucun volume pour ce fichier.
 
-Le fichier doit exister sur la machine avant le démarrage du backend. Il n’est pas inclus dans l’image Docker seule.
+Le fichier doit exister sur la machine au moment du build.
 
 Après un changement du contrat :
 
 ```text
-Régénérer → valider → redémarrer le backend
+Régénérer → valider → reconstruire l’image (docker compose up -d --build)
 ```
 
-Le redémarrage recharge le contrat. Mettre à jour le fichier sur disque ne garantit pas que le backend déjà démarré le relise.
+Un simple redémarrage garde l’ancien bundle embarqué dans l’image. Mettre à jour le fichier sur disque ne change pas un conteneur déjà construit.
 
 Le [guide Docker](../docs/docker.md) décrit les commandes d’utilisation des conteneurs.

@@ -22,7 +22,7 @@ Le backend est publié par défaut sur `http://localhost:3000` et PostgreSQL sur
 
 Compose fournit `postgres:5432` au backend : c’est l’adresse interne de la base, distincte du port publié sur l’hôte. Le backend attend le healthcheck PostgreSQL, qui vérifie que le serveur accepte les connexions.
 
-Le [bundle OpenAPI](../openapi/openapi.bundle.yaml) est monté en lecture seule pour valider les réponses. Il doit être présent et régénéré après une modification des sources ; voir le [guide du bundle](../openapi/bundle.md#générer-et-mettre-à-jour). Ce fichier n’est pas inclus dans l’image backend seule.
+Le [bundle OpenAPI](../openapi/openapi.bundle.yaml) est copié dans l’image backend par le [Dockerfile](../backend/Dockerfile) pour valider les réponses ; aucun volume ne le monte. Il doit être présent au build et régénéré après une modification des sources ; voir le [guide du bundle](../openapi/bundle.md#générer-et-mettre-à-jour). Après régénération, relancer `docker compose up -d --build` : un simple redémarrage garde l’ancien bundle embarqué.
 
 ## 2. Arrêter et reprendre
 
