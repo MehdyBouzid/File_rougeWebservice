@@ -31,7 +31,7 @@ consentement requis mais absent ou retiré → 404
 
 Le consentement est requis pour les patients, les mesures, les alertes et les seuils : voir le [périmètre](../../docs/design.md#périmètre-du-contrôle-du-consentement).
 
-Le lien avec `SOIGNANT` passe par l’[identité d’authentification](../../docs/design.md#identité-dauthentification). Le Service Soignants porte le contrôle de suivi et de consentement actif utilisé par la consultation des mesures et la sélection des destinataires d’alertes . État d’implémentation : [Routes et traitements présents](../../backend/README.md#routes-et-traitements-présents).
+Le lien avec `SOIGNANT` passe par l’[identité d’authentification](../../docs/design.md#identité-dauthentification). Le Service Soignants porte le contrôle de suivi et de consentement actif utilisé par la consultation des mesures et la sélection des destinataires d’alertes. État d’implémentation : [Routes et traitements présents](../../backend/README.md#routes-et-traitements-présents).
 
 ## Si un profil devient nécessaire
 

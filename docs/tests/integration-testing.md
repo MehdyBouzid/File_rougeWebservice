@@ -4,21 +4,21 @@ Dans Veillo, les futurs tests d’intégration métier doivent relier les requê
 
 ## Où développer ?
 
-Écrire les tests dans [backend/test/integration/](../../backend/test/integration/), avec un fichier `*.int-spec.ts` par ressource.
+Écrire les tests dans [backend/test/integration/](../../backend/test/integration/), dans des fichiers `*.int-spec.ts` nommés d’après la ressource.
 
 ### Tests métier à développer
 
-Cinq fichiers préparent les scénarios. Ils contiennent uniquement des commentaires et des `it.todo`, sans application de test ni accès à la base.
+Six fichiers préparent les scénarios. Ils contiennent uniquement des commentaires et des `it.todo`, sans application de test ni accès à la base.
 
 | Fichier | Scénarios préparés | Contrat à suivre |
 | --- | --- | --- |
 | [patients.int-spec.ts](../../backend/test/integration/patients.int-spec.ts) | Liste et détail des patients. | [Patients](../../openapi/patients/patients-contract.md) |
-| [measurements.int-spec.ts](../../backend/test/integration/measurements.int-spec.ts) | Ingestion des lots et consultation des mesures. | [Mesures](../../openapi/measurements/measurements-contract.md) |
+| [measurements.int-spec.ts](../../backend/test/integration/measurements.int-spec.ts) et [measurement.int-spec.ts](../../backend/test/integration/measurement.int-spec.ts) | Ingestion des lots et consultation des mesures. | [Mesures](../../openapi/measurements/measurements-contract.md) |
 | [thresholds.int-spec.ts](../../backend/test/integration/thresholds.int-spec.ts) | Liste, création, lecture et modification des seuils, avec le cache HTTP. | [Seuils](../../openapi/thresholds/thresholds-contract.md) et [cache](../../openapi/cache/cache-contract.md) |
 | [alerts.int-spec.ts](../../backend/test/integration/alerts.int-spec.ts) | Création après dépassement, consultation et traitement des alertes. | [Alertes](../../openapi/alerts/alerts-contract.md) |
 | [consents.int-spec.ts](../../backend/test/integration/consents.int-spec.ts) | Consultation et retrait des consentements. | [Consentements](../../openapi/consents/consents-contract.md) |
 
-Les routes non codées, les JSON encore ouverts et le périmètre du consentement doivent être finalisés avant de valider les scénarios concernés. L’en-tête de chaque fichier signale des points ouverts à ne pas figer dans les assertions. Les TODO ne constituent pas des tests réussis.
+Les treize routes métier sont codées, mais fermées en `401` par un Guard tant que l’authentification (TP8) n’est pas raccordée. Les scénarios `it.todo` ne sont donc pas encore exécutables de bout en bout. Le cache HTTP et l’ETag des Seuils (TP6), les JSON encore ouverts et le périmètre du consentement restent à finaliser avant de valider les scénarios concernés. L’en-tête de chaque fichier signale des points ouverts à ne pas figer dans les assertions. Les TODO ne constituent pas des tests réussis.
 
 ### Autres tests de ce dossier
 
@@ -32,7 +32,7 @@ Les [tests unitaires](../../backend/test/unit/) vérifient les composants isolé
 
 Prévoir **au moins un cas nominal et un cas négatif par endpoint implémenté**. Partir des [règles métier](../design.md#6-règles-métier) et des [contrats par ressource](../../openapi/architecture-api.md#se-repérer), sans inventer les formats encore ouverts.
 
-Routes actuellement codées, à couvrir en premier (les scénarios Patients, Seuils et Consentements attendent leurs routes) :
+Les routes Patients, Seuils et Consentements sont codées comme les autres (voir [l’état des routes](../../backend/README.md#routes-et-traitements-présents)). Exemples de cas à couvrir en premier, pour les routes Mesures et Alertes ; les mêmes principes s’appliquent aux autres ressources :
 
 - **`POST /measurements`** : enregistrement du lot ; rejet d’un lot invalide ou d’un `batchId` déjà reçu. Vérifier l’atomicité et l’absence d’écriture supplémentaire lors d’un rejet.
 - **`GET /patients/{patientId}/measurements`** : lecture des données préparées ; paramètres invalides ou patient inaccessible selon les contrôles raccordés.
@@ -44,7 +44,7 @@ Pour chaque cas, vérifier le statut HTTP, le type de contenu, les champs JSON d
 
 Vérifier aussi les headers exigés par l’opération. Le validateur de réponses ne les garantit pas tous ; voir ses [limites](../../backend/README.md#validation-openapi-des-réponses).
 
-Les contrôles JWT, scopes, suivi et consentement doivent être testés lorsqu’ils seront raccordés. Ne pas considérer leur absence actuelle comme un succès de sécurité. Signaler les écarts au contrat au lieu d’assouplir les assertions pour obtenir un résultat vert.
+Le suivi et le consentement sont contrôlés par les Services ; le JWT et les scopes ne sont pas raccordés (TP8). Tester ces derniers lorsqu’ils le seront, et ne pas considérer leur absence actuelle comme un succès de sécurité. Signaler les écarts au contrat au lieu d’assouplir les assertions pour obtenir un résultat vert.
 
 ## Isoler et réinitialiser les données
 

@@ -43,7 +43,9 @@ COMMIT
 Controller → 200 + Threshold + ETag du nouvel état
 ```
 
-La comparaison est forte : une valeur préfixée par `W/` ne correspond jamais. Elle peut rester une fonction pure à côté des autres utilitaires, appelée par le Service, avec ses tests unitaires. Une erreur annule la transaction. Le [contrat Seuils](../../../../openapi/thresholds/thresholds-contract.md#requêtes-conditionnelles-etag) détaille le verrou et l’index unique ; le contrôle du consentement dans cette transaction reste à valider.
+La comparaison est forte : une valeur préfixée par `W/` ne correspond jamais. Elle peut rester une fonction pure à côté des autres utilitaires, appelée par le Service, avec ses tests unitaires. Une erreur annule la transaction. Le [contrat Seuils](../../../../openapi/thresholds/thresholds-contract.md#requêtes-conditionnelles-etag) détaille le verrou et l’index unique.
+
+**État actuel :** le [ThresholdsService](../../features/thresholds/services/thresholds.service.ts) exécute déjà le PATCH dans une transaction `READ COMMITTED` avec contrôle de l’accès, verrou du consentement actif et verrou de ligne du seuil. Il répond `404` puis `428` sans `If-Match`. Avec `If-Match`, il lève un `501` technique, car la comparaison de l’ETag (`412`) reste à raccorder avec ce cache. Aucune écriture n’a donc lieu tant que cette comparaison manque.
 
 ## Risques à traiter avant le raccordement
 
@@ -63,11 +65,14 @@ Désactiver ce réglage agit sur toutes les routes. À vérifier sur l’applica
 
 ### Le ValidationPipe passe avant le Controller
 
-NestJS exécute les [guards, puis les pipes, puis le Controller](https://docs.nestjs.com/faq/request-lifecycle). Avec un corps validé par le `ValidationPipe` global, un PATCH invalide reçoit `400` avant que le Controller ou le Service puisse répondre `404`, `428` ou `412`. Le contrat exige pourtant `401 → 403 → 404 → 428 → 412 → 400 ou 409`.
+NestJS exécute les [guards, puis les pipes, puis le Controller](https://docs.nestjs.com/faq/request-lifecycle). Avec un corps validé par le `ValidationPipe` global, un PATCH invalide recevrait `400` avant que le Controller ou le Service puisse répondre `404`, `428` ou `412`. Le contrat exige pourtant `401 → 403 → 404 → 428 → 412 → 400 ou 409`.
 
-- Choisir où valider le corps de ce PATCH pour respecter l’ordre, sans modifier le pipe global sans validation de l’équipe.
+**Implémenté :** le Service valide le corps du PATCH à la main, avec un pipe de validation créé par `createGlobalValidationPipe`, après les préconditions `404` et `428`. Le [contrat Seuils](../../../../openapi/thresholds/thresholds-contract.md#requêtes-conditionnelles-etag) décrit cet ordre. Le pipe global n’est pas modifié.
+
+**Reste à arbitrer :**
+
 - Un contrôle d’`If-Match` placé dans un guard ne remplace pas la comparaison dans la transaction.
-- Un JSON mal formé est rejeté en `400` lors de la lecture du corps, avant les guards : ce cas est aussi à arbitrer.
+- Un JSON mal formé est rejeté en `400` lors de la lecture du corps, avant les guards : ce cas est à arbitrer.
 
 ## Tests attendus
 
@@ -82,5 +87,5 @@ La [commande ciblée du cache](../../../../docs/tests/test-commands.md#cibler-un
 - Faire valider les [choix ouverts](../../../../openapi/cache/cache-contract.md#décisions-restant-à-valider), dont le calcul de l’ETag, la sérialisation, `If-Match: *` et `Cache-Control`. Le traitement des en-têtes mal formés reste aussi à préciser.
 - Décider comment traiter les [deux risques](#risques-à-traiter-avant-le-raccordement) liés à Express et au `ValidationPipe`.
 - Implémenter les utilitaires et remplacer les TODO par des tests réels.
-- Raccorder le GET du seuil, l’ETag du POST et la modification conditionnelle du PATCH, avec les accès et la transaction prévus. Les routes Seuils restent à développer.
+- Raccorder l’ETag au GET du seuil et au POST, et la comparaison `If-Match` (`412`) au PATCH. Les routes Seuils, leurs accès et la transaction du PATCH sont déjà codés ; elles restent fermées en `401` par un Guard tant que l’authentification manque.
 - Vérifier les résultats sur un environnement de test isolé. Un TODO ne valide aucun comportement.

@@ -49,7 +49,10 @@ Dépendances métier actuellement déclarées :
 ```text
 MeasurementsModule → AlertsModule → CaregiversModule
 MeasurementsModule ──────────────→ CaregiversModule
+ThresholdsModule   ──────────────→ CaregiversModule
 ```
+
+`PatientsModule`, `ConsentsModule` et `CaregiversModule` n’importent aucun autre module métier.
 
 Éviter les dépendances circulaires. Les rôles métier des ressources sont décrits dans leurs [guides de contrat](../openapi/architecture-api.md#se-repérer).
 
