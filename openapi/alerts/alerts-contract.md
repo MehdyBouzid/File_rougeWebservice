@@ -52,7 +52,9 @@ Tous les paramètres sont facultatifs :
 
 Ces sept champs sont obligatoires. Ce JSON représente un élément du tableau `items`. Les valeurs mesurée et de seuil sont réservées au détail.
 
-La réponse `AlertPage` suit la [pagination commune](../../docs/design.md#pagination-des-collections) : `items`, `page`, `size`, `totalItems`, `totalPages` et `links`. Les liens conservent les filtres actifs. Les alertes sont [triées](../../docs/design.md#tri-des-collections-paginées) de la plus récente à la plus ancienne, puis par `alertId` croissant.
+La réponse `AlertPage` suit la [pagination commune](../../docs/design.md#pagination-des-collections) : `items`, `page`, `size`, `totalItems`, `totalPages` et `links`.
+
+Les liens conservent les filtres actifs. Les alertes sont [triées](../../docs/design.md#tri-des-collections-paginées) de la plus récente à la plus ancienne, puis par `alertId` croissant.
 
 Un filtre ne donne aucun droit supplémentaire. Un `patientId` inexistant ou inaccessible renvoie une liste vide en `200`.
 
@@ -96,7 +98,9 @@ Ces sept champs sont obligatoires :
 
 Aucun identifiant de mesure ou de seuil n’est exposé. Ces relations restent prises en compte côté backend.
 
-**Interprétations proposées, à confirmer :** `valeurSeuil` serait la borne minimale ou maximale réellement franchie ; `horodatage` serait la date de création de l’alerte, distincte de celle du relevé. Seule l’interprétation d’`horodatage` concerne aussi la liste, qui n’expose pas `valeurSeuil`.
+**Interprétations proposées, à confirmer** — `valeurSeuil` serait la borne minimale ou maximale réellement franchie ; `horodatage` serait la date de création de l’alerte, distincte de celle du relevé.
+
+Seule l’interprétation d’`horodatage` concerne aussi la liste, qui n’expose pas `valeurSeuil`.
 
 **Réponses prévues**
 
@@ -132,7 +136,9 @@ La réponse `200` reprend `AlertDetail` avec `statut: TRAITEE`. Le contrat modif
 
 ## Notifications
 
-Les destinataires sélectionnés doivent suivre le patient et disposer d’un consentement actif au moment de la création de l’alerte. Cette [règle validée](../../docs/design.md#6-règles-métier) s’applique à l’association `RECEVOIR`, sans ajouter d’endpoint.
+Les destinataires sélectionnés doivent suivre le patient et disposer d’un consentement actif au moment de la création de l’alerte.
+
+Cette [règle validée](../../docs/design.md#6-règles-métier) s’applique à l’association `RECEVOIR`, sans ajouter d’endpoint.
 
 La [notification push prévue](../../docs/api.md#notifications-des-alertes) ne contient aucune donnée de santé. Le soignant la sélectionne puis consulte `GET /alerts/{alertId}`.
 

@@ -10,7 +10,9 @@ NestJS organise l’API par ressource métier. TypeScript décrit les types et T
 Client HTTP → Controller → Service → accès aux données → PostgreSQL
 ```
 
-Chaque ressource rassemble ses couches pour faciliter le travail en parallèle. Les [contrats OpenAPI](../openapi/architecture-api.md) définissent les échanges ; les [choix techniques](../CHOIX_TECHNIQUES.md) expliquent les technologies retenues.
+Chaque ressource rassemble ses couches pour faciliter le travail en parallèle.
+
+Les [contrats OpenAPI](../openapi/architecture-api.md) définissent les échanges ; les [choix techniques](../CHOIX_TECHNIQUES.md) expliquent les technologies retenues.
 
 ## Organisation des fichiers
 
@@ -56,35 +58,63 @@ ThresholdsModule   ──────────────→ CaregiversModul
 
 Éviter les dépendances circulaires. Les rôles métier des ressources sont décrits dans leurs [guides de contrat](../openapi/architecture-api.md#se-repérer).
 
-Chaque ressource possède les emplacements suivants :
+### `*.module.ts`
 
-| Emplacement | Responsabilité | Quand y intervenir ? |
-| --- | --- | --- |
-| `*.module.ts` | Déclarer Controllers, providers, imports et exports. | Ajouter un composant injectable ou une dépendance entre ressources. |
-| `controllers/` | Lire les entrées HTTP, appeler le Service et produire les réponses. | Raccorder une route, un statut ou un header OpenAPI ; sans SQL ni règle métier. |
-| `services/` | Appliquer le métier, coordonner les accès et les transactions. | Ajouter un traitement ou regrouper des écritures qui doivent réussir ensemble. |
-| `dto/` | Décrire les données reçues et renvoyées. | Définir un échange ; utiliser `class-validator` pour valider les classes d’entrée. |
-| `entities/` | Relier les classes TypeORM aux tables PostgreSQL. | Représenter les données persistées selon le modèle et les migrations validés. |
-| `repositories/` | Porter les requêtes, jointures, recherches et écritures TypeORM. | Isoler une requête hors du Service, avec le QueryBuilder lorsqu’il est pertinent. |
+Déclarer Controllers, providers, imports et exports. Ajouter un composant injectable ou une dépendance entre ressources.
 
-Chaque ressource métier a son Repository : le Service garde les règles, l’orchestration et les transactions (`DataSource.transaction`), sans écrire de SQL. Les méthodes transactionnelles du Repository reçoivent le `manager` du Service. Le mapping des réponses reste dans le Service ou dans le DTO.
+### `controllers/`
 
-**DTO et Entity ont des rôles différents.** Une table ne définit pas automatiquement le JSON exposé. Un DTO ne contient pas de traitement métier ; une Entity ne définit ni route ni droit d’accès.
+Lire les entrées HTTP, appeler le Service et produire les réponses. Raccorder une route, un statut ou un header OpenAPI ; sans SQL ni règle métier.
+
+### `services/`
+
+Appliquer le métier, coordonner les accès et les transactions. Ajouter un traitement ou regrouper des écritures qui doivent réussir ensemble.
+
+### `dto/`
+
+Décrire les données reçues et renvoyées. Définir un échange ; utiliser `class-validator` pour valider les classes d’entrée.
+
+### `entities/`
+
+Relier les classes TypeORM aux tables PostgreSQL. Représenter les données persistées selon le modèle et les migrations validés.
+
+### `repositories/`
+
+Porter les requêtes, jointures, recherches et écritures TypeORM. Isoler une requête hors du Service, avec le QueryBuilder lorsqu’il est pertinent.
+
+Chaque ressource métier a son Repository : le Service garde les règles, l’orchestration et les transactions (`DataSource.transaction`), sans écrire de SQL.
+
+Les méthodes transactionnelles du Repository reçoivent le `manager` du Service. Le mapping des réponses reste dans le Service ou dans le DTO.
+
+### Rôles du DTO et de l’Entity
+
+Une table ne définit pas automatiquement le JSON exposé. Un DTO ne contient pas de traitement métier ; une Entity ne définit ni route ni droit d’accès.
 
 Une interface TypeScript ne valide pas les données à l’exécution.
 
-Les règles d’autorisation et de consentement ne sont pas décidées par le Repository. Les détails HTTP restent dans le Controller. Les DTO doivent suivre les schémas validés ; les [écarts actuels](README.md#validation-openapi-des-réponses) restent à arbitrer.
+Les règles d’autorisation et de consentement ne sont pas décidées par le Repository. Les détails HTTP restent dans le Controller.
+
+Les DTO doivent suivre les schémas validés ; les [écarts actuels](README.md#validation-openapi-des-réponses) restent à arbitrer.
 
 Le nom du dossier ne fixe pas la route : `thresholds/` correspond aux URI `/patients/{patientId}/seuils` définies dans OpenAPI.
 
 ## Composants communs et persistance
 
-| Emplacement | Rôle dans Veillo | À consulter pour… |
-| --- | --- | --- |
-| `common/http/` | Filtre d’erreurs RFC 9457 et liens de pagination. | [Gérer les erreurs](README.md#erreurs-http) ou [paginer une réponse](README.md#pagination). |
-| `common/validation/` et `common/types/` | Contrôles partagés et enum des types de mesure. | Réutiliser les mêmes contrôles et types entre ressources. |
-| `common/cache/` | Espace de développement du cache HTTP des seuils. | [Préparer les utilitaires et leurs tests](src/common/cache/cache-implementation.md). |
-| `persistence/` | Configuration PostgreSQL commune à NestJS et au DataSource des migrations. | [Configurer la persistance](README.md#postgresql-et-migrations). |
+### `common/http/`
+
+Filtre d’erreurs RFC 9457 et liens de pagination. [Gérer les erreurs](README.md#erreurs-http) ou [paginer une réponse](README.md#pagination).
+
+### `common/validation/` et `common/types/`
+
+Contrôles partagés et enum des types de mesure. Réutiliser les mêmes contrôles et types entre ressources.
+
+### `common/cache/`
+
+Espace de développement du cache HTTP des seuils. [Préparer les utilitaires et leurs tests](src/common/cache/cache-implementation.md).
+
+### `persistence/`
+
+Configuration PostgreSQL commune à NestJS et au DataSource des migrations. [Configurer la persistance](README.md#postgresql-et-migrations).
 
 Les migrations font évoluer le schéma ; le registre généré rend les Entities disponibles à TypeORM. **Enregistrer une Entity ne crée pas sa table.**
 
@@ -114,6 +144,6 @@ Ce flux ne garantit pas l’ordre des erreurs exigé par chaque opération. **La
 2. Placer les DTO et les Entities nécessaires dans la ressource. Si le schéma évolue, préparer une migration et actualiser le registre.
 3. Écrire le traitement dans le Service, avec les accès aux données et les transactions nécessaires.
 4. Raccorder le Controller, les contrôles d’accès et les réponses HTTP prévus. Vérifier les dépendances du module.
-5. Ajouter les tests adaptés et suivre les [commandes de vérification](README.md#build-et-tests). Pour les tests de contrat, consulter [Schemathesis](../openapi/schemathesis/schemathesis.md#passer-au-backend-nestjs).
+5. Ajouter les tests adaptés et suivre les [commandes de vérification](README.md#build-et-tests). Pour les tests de contrat, consulter [Schemathesis](../openapi/schemathesis/schemathesis.md#résultats-de-you-sur-nestjs-v1).
 
 **Les tests avec écritures réelles exigent une base isolée.** Un mock ou des doubles de persistance ne prouvent pas le fonctionnement avec PostgreSQL.

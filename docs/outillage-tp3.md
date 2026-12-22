@@ -2,7 +2,7 @@
 
 Ce guide explique où modifier le contrat de Veillo, puis comment le valider et l’utiliser sans backend. Pour les essais HTTP et le dépannage Bruno, voir le [guide Prism](mock-prism.md).
 
-**Prérequis :** Node.js 22, npm avec `npx` et un terminal ouvert à la racine du dépôt. Le premier téléchargement des outils nécessite un accès réseau.
+**Prérequis** — Node.js 22, npm avec `npx` et un terminal ouvert à la racine du dépôt. Le premier téléchargement des outils nécessite un accès réseau.
 
 <a id="1-organisation-du-contrat-openapi"></a>
 
@@ -57,7 +57,7 @@ npx @redocly/cli lint openapi/openapi.yaml
 npx @redocly/cli build-docs openapi/openapi.yaml -o docs/index.html
 ```
 
-**Résultat attendu :** aucune erreur, avertissements examinés et page lisible dans [index.html](index.html). Le fichier versionné est actuellement vide : la page reste à générer.
+**Résultat attendu** — aucune erreur, avertissements examinés et page lisible dans [index.html](index.html). Le fichier versionné est actuellement vide : la page reste à générer.
 
 ## 3. Mock Prism
 
@@ -69,7 +69,7 @@ Depuis la racine :
 npx @stoplight/prism-cli mock openapi/openapi.yaml
 ```
 
-**Résultat attendu :** 13 opérations annoncées et écoute sur `http://127.0.0.1:4010`. Garder le terminal ouvert ; `Ctrl+C` arrête le mock.
+**Résultat attendu** — 13 opérations annoncées et écoute sur `http://127.0.0.1:4010`. Garder le terminal ouvert ; `Ctrl+C` arrête le mock.
 
 Prism vérifie les schémas et renvoie des exemples statiques : le corps reçu ne reflète pas forcément les données envoyées. Sans `Authorization: Bearer …`, il répond `401`.
 
@@ -88,7 +88,7 @@ cd bruno
 npx @usebruno/cli run tp3-mock --env mock
 ```
 
-**Résultat attendu :** statuts, en-têtes et JSON conformes aux assertions. Un échec peut aussi révéler un test obsolète.
+**Résultat attendu** — statuts, en-têtes et JSON conformes aux assertions. Un échec peut aussi révéler un test obsolète.
 
 Les [cas testés, assertions et limites](mock-prism.md#ce-que-couvrent-les-requêtes-actuelles) sont centralisés dans le guide Prism/Bruno.
 
@@ -98,7 +98,9 @@ Le découpage par ressource a été vérifié après résolution des référence
 
 Redocly et Spectral n’ont signalé aucune erreur. Les avertissements relevés concernent la licence absente, le serveur local et `AlertSummary` non référencé.
 
-Ces résultats ne sont pas une validation des évolutions suivantes du contrat. Les [preuves HTTP sur Prism et Bruno](mock-prism.md#résultats-et-preuves) précisent les essais et leurs limites ; aucun ne prouve le fonctionnement métier de NestJS.
+Ces résultats ne sont pas une validation des évolutions suivantes du contrat.
+
+Les [preuves HTTP sur Prism et Bruno](mock-prism.md#résultats-et-preuves) précisent les essais et leurs limites ; aucun ne prouve le fonctionnement métier de NestJS.
 
 ## Validation à l’exécution dans NestJS
 

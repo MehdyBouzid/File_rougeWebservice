@@ -21,14 +21,20 @@ Ces parcours décrivent la cible. Consulter le [backend](../backend/README.md) p
 
 ## Règles d’accès communes
 
-Chaque type de client possède des scopes distincts : montre pour l’ingestion, patient pour ses consentements, soignant pour les consultations et la gestion de ses patients. Un jeton porte exactement un scope parmi `montre`, `patient` et `soignant`, dans le claim `scope`.
+Chaque type de client possède des scopes distincts : montre pour l’ingestion, patient pour ses consentements, soignant pour les consultations et la gestion de ses patients.
 
-Après la vérification du jeton, l’API utilise le claim `sub` pour retrouver l’identité métier de l’appelant dans la table technique `identite_authentification`. Elle identifie ainsi un patient ou un soignant ; une montre est rattachée à un seul patient. L’association est relue à chaque requête : la supprimer coupe l’accès dès la requête suivante.
+Un jeton porte exactement un scope parmi `montre`, `patient` et `soignant`, dans le claim `scope`.
+
+Après la vérification du jeton, l’API utilise le claim `sub` pour retrouver l’identité métier de l’appelant dans la table technique `identite_authentification`.
+
+Elle identifie ainsi un patient ou un soignant ; une montre est rattachée à un seul patient. L’association est relue à chaque requête : la supprimer coupe l’accès dès la requête suivante.
 
 - **`401` :** jeton absent ou invalide, ou `sub` sans association.
 - **`403` :** scope insuffisant pour l’opération, ou type d’identité incompatible avec le scope exigé.
 
-Les contrôles d’objet et de consentement viennent ensuite. La [conception](design.md#identité-dauthentification) détaille l’identité d’authentification ; l’[état du raccordement](../backend/README.md#routes-et-traitements-présents) est suivi dans le README backend.
+Les contrôles d’objet et de consentement viennent ensuite.
+
+La [conception](design.md#identité-dauthentification) détaille l’identité d’authentification ; l’[état du raccordement](../backend/README.md#routes-et-traitements-présents) est suivi dans le README backend.
 
 Les collections ne retournent que les objets accessibles, quels que soient les filtres. Un filtre sur un patient hors périmètre donne une liste vide ; il ne donne aucun droit supplémentaire.
 
@@ -50,7 +56,9 @@ Le simulateur envoie un lot toutes les minutes pour un seul patient. `patientId`
 
 Un relevé invalide fait rejeter tout le lot. Un `batchId` déjà enregistré donne `409`, même avec un contenu identique ; aucune nouvelle mesure n’est ajoutée.
 
-Le [guide Mesures](../openapi/measurements/measurements-contract.md#1-envoyer-un-lot) contient le JSON complet et la signification des champs. La montre n’envoie que pour son [patient associé](design.md#identité-dauthentification). Le stockage des lots et les garanties entre persistance et alertes restent à préciser dans la [conception](design.md#contrats-techniques).
+Le [guide Mesures](../openapi/measurements/measurements-contract.md#1-envoyer-un-lot) contient le JSON complet et la signification des champs.
+
+La montre n’envoie que pour son [patient associé](design.md#identité-dauthentification). Le stockage des lots et les garanties entre persistance et alertes restent à préciser dans la [conception](design.md#contrats-techniques).
 
 ## 2. Consultation des mesures
 
@@ -58,7 +66,9 @@ Le [guide Mesures](../openapi/measurements/measurements-contract.md#1-envoyer-un
 
 Le soignant consulte une période de mesures pour un patient qu’il suit, avec un consentement valide. Le patient inexistant, non suivi ou sans consentement valide donne `404`.
 
-Après les contrôles d’accès, l’API valide les filtres de période et de pagination, puis sélectionne les mesures. Le [guide Mesures](../openapi/measurements/measurements-contract.md#5-consulter-les-mesures-dun-patient) décrit les paramètres et la réponse [paginée](design.md#pagination-des-collections).
+Après les contrôles d’accès, l’API valide les filtres de période et de pagination, puis sélectionne les mesures.
+
+Le [guide Mesures](../openapi/measurements/measurements-contract.md#5-consulter-les-mesures-dun-patient) décrit les paramètres et la réponse [paginée](design.md#pagination-des-collections).
 
 ## 3. Liste des patients
 
@@ -82,7 +92,9 @@ Voir le [guide Patients](../openapi/patients/patients-contract.md#lire-un-patien
 
 La liste couvre les alertes actives et traitées des patients suivis. Les filtres patient, statut et période ne peuvent jamais élargir ce périmètre.
 
-Le [guide Alertes](../openapi/alerts/alerts-contract.md#lister-les-alertes) présente `AlertSummary`, les filtres et la [pagination](design.md#pagination-des-collections). Le suivi et un consentement actif sont requis ; les autres alertes sont exclues.
+Le [guide Alertes](../openapi/alerts/alerts-contract.md#lister-les-alertes) présente `AlertSummary`, les filtres et la [pagination](design.md#pagination-des-collections).
+
+Le suivi et un consentement actif sont requis ; les autres alertes sont exclues.
 
 ## 6. Consultation du détail d’une alerte
 
@@ -111,7 +123,9 @@ Le sujet prévoit aussi un webhook signé. Son contrat et son articulation avec 
 
 Le soignant marque une alerte comme traitée avec `statut: TRAITEE`. L’alerte conserve son historique et ne peut pas être réactivée ; un nouvel appel sur une alerte déjà traitée donne `409`.
 
-Le [guide Alertes](../openapi/alerts/alerts-contract.md#marquer-une-alerte-comme-traitée) décrit le corps et la réponse. Le PATCH retourne le même détail que le GET et exige comme lui le suivi et un consentement actif ; sinon `404`.
+Le [guide Alertes](../openapi/alerts/alerts-contract.md#marquer-une-alerte-comme-traitée) décrit le corps et la réponse.
+
+Le PATCH retourne le même détail que le GET et exige comme lui le suivi et un consentement actif ; sinon `404`.
 
 ## 8. Consultation des consentements
 
@@ -127,7 +141,9 @@ Chaque consentement présente l’identité minimale du soignant concerné. Le [
 
 Le patient retire une autorisation qui lui appartient. L’API conserve le consentement et la trace du retrait, puis bloque les accès futurs concernés sans supprimer les mesures ni leur historique.
 
-Voir le [parcours de retrait](../openapi/consents/consents-contract.md#retirer-un-consentement). Un consentement inexistant ou appartenant à autrui donne `404` ; un retrait répété conserve une date de fin déjà passée et renvoie aussi `204`.
+Voir le [parcours de retrait](../openapi/consents/consents-contract.md#retirer-un-consentement).
+
+Un consentement inexistant ou appartenant à autrui donne `404` ; un retrait répété conserve une date de fin déjà passée et renvoie aussi `204`.
 
 ## 10. Consultation des seuils
 
@@ -161,4 +177,6 @@ Le soignant transmet les bornes ou l’état à modifier, avec au moins un champ
 
 L’API vérifie les accès, puis les préconditions, avant le contenu et les conflits métier. Elle valide les bornes après combinaison avec les valeurs conservées et maintient l’unicité du seuil actif. Désactiver conserve le seuil.
 
-Le [guide Seuils](../openapi/thresholds/thresholds-contract.md#modifier-un-seuil) contient les exemples et la [transaction prévue](../openapi/thresholds/thresholds-contract.md#requêtes-conditionnelles-etag). Le suivi et un consentement `ACTIF` sont obligatoires pour les quatre opérations Seuils ; sinon `404`.
+Le [guide Seuils](../openapi/thresholds/thresholds-contract.md#modifier-un-seuil) contient les exemples et la [transaction prévue](../openapi/thresholds/thresholds-contract.md#requêtes-conditionnelles-etag).
+
+Le suivi et un consentement `ACTIF` sont obligatoires pour les quatre opérations Seuils ; sinon `404`.

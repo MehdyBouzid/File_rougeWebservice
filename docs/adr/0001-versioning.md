@@ -10,7 +10,7 @@ L’API Veillo est consommée par deux types de clients :
 - le simulateur IoT, qui envoie un lot de mesures par minute ;
 - une application mobile externe, utilisée par les patients et les soignants. Elle n’est pas développée par l’équipe.
 
-Le simulateur est contrôlable par l’équipe du projet. En revanche, la cadence de mise à jour de l’application mobile n’est pas définie. Pour la décision, nous considérons qu’un client mobile peut rester installé sans être mis à jour immédiatement. Il faut donc pouvoir faire évoluer l’API sans casser les clients qui utilisent déjà la V1.
+Le simulateur est contrôlable par l’équipe du projet. En revanche, la cadence de mise à jour de l’application mobile n’est pas définie.
 
 Pour la décision, nous considérons qu’un client mobile peut rester installé sans être mis à jour immédiatement. Il faut donc pouvoir faire évoluer l’API sans casser les clients qui utilisent déjà la V1.
 
@@ -101,7 +101,9 @@ Nous versionnons l’API par préfixe d’URI. Les chemins existants sans préfi
 
 ### Arrêt de la V1
 
-La V1 est dépréciée à compter du **3 décembre 2026 à 00:00 UTC** et son arrêt est fixé au **3 juin 2027 à 00:00 UTC**, soit une période de transition de six mois. Chaque réponse d’une opération V1 annonce ces dates et la route V2 correspondante :
+La V1 est dépréciée à compter du **3 décembre 2026 à 00:00 UTC** et son arrêt est fixé au **3 juin 2027 à 00:00 UTC**, soit une période de transition de six mois.
+
+Chaque réponse d’une opération V1 annonce ces dates et la route V2 correspondante :
 
 - `Deprecation: @1796256000` (date au format Unix défini par la RFC 9745) ;
 - `Sunset: Thu, 03 Jun 2027 00:00:00 GMT` (date HTTP définie par la RFC 8594) ;

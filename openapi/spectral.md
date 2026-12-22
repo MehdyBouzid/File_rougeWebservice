@@ -24,7 +24,7 @@ La règle locale `security-roles-known` vérifie seulement les trois noms autori
 
 ## Lancer les vérifications
 
-**Prérequis :** Node.js 22, npm avec `npx` et un terminal ouvert à la racine du dépôt. Le premier téléchargement des outils peut nécessiter un accès réseau.
+**Prérequis** — Node.js 22, npm avec `npx` et un terminal ouvert à la racine du dépôt. Le premier téléchargement des outils peut nécessiter un accès réseau.
 
 Après une modification des sources, [régénérer le bundle](bundle.md#générer-et-mettre-à-jour), puis lancer :
 
@@ -34,7 +34,7 @@ npx @stoplight/spectral-cli lint openapi/openapi.bundle.yaml --ruleset openapi/.
 
 Spectral vérifie le bundle avec la configuration actuelle. Cela évite le rejet des références externes utilisées dans les chemins du fichier parent. Le contrat peut donc rester organisé en plusieurs fichiers sources.
 
-**Résultat attendu :** 0 erreur. Examiner aussi les avertissements. Ne pas désactiver une règle pour masquer un problème.
+**Résultat attendu** — 0 erreur. Examiner aussi les avertissements. Ne pas désactiver une règle pour masquer un problème.
 
 ## Comprendre et corriger un résultat
 

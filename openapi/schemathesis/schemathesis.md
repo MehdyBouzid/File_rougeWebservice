@@ -25,21 +25,19 @@ Schemathesis peut explorer exemples, valeurs limites, données invalides et ench
 - Le contrat est dans [openapi/](..) ; utiliser le [bundle généré](../openapi.bundle.yaml), sans le modifier manuellement.
 - Les routes sont fermées en `401` tant que JWT n’est pas raccordé : voir l’[état du backend](../../backend/README.md#routes-et-traitements-présents).
 - Les tests sont regroupés dans [backend/test/](../../backend/test). L’intégration Jest vérifie l’assemblage avec un double PostgreSQL ; les tests d’intégration métier restent à développer. `--passWithNoTests` est conservé : vérifier le nombre de tests, pas seulement le code de sortie.
-- Le job `contract` du workflow [ci.yml](../../.github/workflows/ci.yml) lance le backend et Schemathesis sur les pull requests et les pushs. Le workflow séparé [schemathesis.yml](../../.github/workflows/schemathesis.yml) reste un emplacement manuel désactivé.
 - Les résultats et limites Prism/Bruno sont dans [mock-prism.md](../../docs/mock-prism.md#résultats-et-preuves).
 
-Le backend [contrôle déjà ses réponses JSON](../../backend/README.md#validation-openapi-des-réponses) avec `express-openapi-validator`. Schemathesis complète ce contrôle depuis l’extérieur : il peut générer des requêtes, examiner les headers et révéler des chemins non couverts par les tests écrits à la main.
+Le backend [contrôle déjà ses réponses JSON](../../backend/README.md#validation-openapi-des-réponses) avec `express-openapi-validator`.
+
+Schemathesis complète ce contrôle depuis l’extérieur : il peut générer des requêtes, examiner les headers et révéler des chemins non couverts par les tests écrits à la main.
 
 ## Espace de développement
 
-- [schemathesis.md](schemathesis.md) : ce guide, les commandes, le diagnostic et les limites.
-- [schemathesis.toml](schemathesis.toml) : configuration native de Schemathesis 4.33.4. Elle conserve le contrôle JSON des réponses, déjà actif par défaut, sans recopier les schémas OpenAPI.
-- [ci.yml](../../.github/workflows/ci.yml) : job `contract` actif, avec PostgreSQL, build du backend et Schemathesis.
-- [schemathesis.yml](../../.github/workflows/schemathesis.yml) : emplacement manuel désactivé, sans exécution de tests.
+Le [contrat source](../openapi.yaml) et son bundle servent aux essais locaux et à la CI. Le fichier [schemathesis.toml](schemathesis.toml) de Schemathesis 4.33.4 conserve le contrôle du schéma des réponses JSON, actif par défaut.
 
-Le contrat reste [le parent existant](../openapi.yaml) et son [bundle généré](../openapi.bundle.yaml). Aucun contrat spécifique aux tests n’est nécessaire.
+La configuration ne fixe ni URL cible, ni jeton, ni exclusion de contrôle. La commande Prism ci-dessous fournit ces options pour le mock uniquement.
 
-La configuration ne fixe ni URL cible, ni jeton, ni exclusion de contrôle. La commande Prism ci-dessous fournit ces options pour le mock uniquement. Depuis la racine, le fichier de configuration doit être indiqué explicitement ; il est aussi accessible dans le volume Docker `/openapi`.
+Depuis la racine, le fichier de configuration doit être indiqué explicitement ; il est aussi accessible dans le volume Docker `/openapi`.
 
 ## Préparer les outils
 
@@ -57,7 +55,7 @@ Sur Docker Desktop (Mac et Windows), `host.docker.internal` permet au conteneur 
 
 ## Premier essai avec Prism
 
-**Terminal 1, depuis la racine :**
+### Terminal 1 — Démarrer Prism depuis la racine
 
 ```bash
 npx @stoplight/prism-cli mock openapi/openapi.yaml -h 0.0.0.0
@@ -65,7 +63,7 @@ npx @stoplight/prism-cli mock openapi/openapi.yaml -h 0.0.0.0
 
 L’écoute sur `0.0.0.0` rend Prism joignable depuis Docker ; elle peut aussi l’exposer au réseau. Garder le terminal ouvert.
 
-**Terminal 2, depuis la racine :**
+### Terminal 2 — Lancer Schemathesis depuis la racine
 
 ```bash
 docker run --rm -v "$PWD/openapi:/openapi:ro" schemathesis/schemathesis:stable \
@@ -84,7 +82,7 @@ docker run --rm -v "$PWD/openapi:/openapi:ro" schemathesis/schemathesis:stable \
 - `positive` génère uniquement des données valides selon les schémas.
 - Les trois exclusions évitent des contrôles incompatibles avec le mock.
 
-**Résultat attendu :** les deux phases terminent sans échec. Les [résultats consignés](../../docs/mock-prism.md#résultats-et-preuves) indiquent la couverture réellement exercée ; ils ne valident pas le backend métier.
+**Résultat attendu** — les deux phases terminent sans échec. Les [résultats consignés](../../docs/mock-prism.md#résultats-et-preuves) indiquent la couverture réellement exercée ; ils ne valident pas le backend métier.
 
 ### Limites observées sur Prism
 
@@ -94,7 +92,7 @@ docker run --rm -v "$PWD/openapi:/openapi:ro" schemathesis/schemathesis:stable \
 
 Des données invalides ont aussi provoqué un plantage de Prism autour de `sl-violations`. Ces limites ne doivent pas justifier des exclusions permanentes sur NestJS.
 
-**Point ouvert :** certains identifiants générés ont conduit à des réponses Prism `405` (`ST103`). Le schéma `Identifier` ne fixe pas encore leur type. Signaler ces cas sans inventer de format.
+**Point ouvert** — certains identifiants générés ont conduit à des réponses Prism `405` (`ST103`). Le schéma `Identifier` ne fixe pas encore leur type. Signaler ces cas sans inventer de format.
 
 ## Tester une seule opération
 
@@ -180,9 +178,11 @@ Le Compose habituel cible la base de développement.
 - **Fuzzing :** générer de nombreuses variantes de requêtes pour explorer des cas difficiles à prévoir à la main.
 - **Tests à état :** enchaîner des opérations en réutilisant les données obtenues aux étapes précédentes, lorsque les liens du contrat le permettent.
 
-Ne pas conserver automatiquement les exclusions Prism. Le backend doit respecter les en-têtes, les préconditions et la distinction [401 / 403 / 404](../../docs/api-review.md) ; accepter indifféremment `401` ou `403` ne vérifie pas cette politique.
+Ne pas conserver automatiquement les exclusions Prism.
 
-**À valider :** `--baseline <fichier>` enregistre les échecs acceptés pour ne pas bloquer les essais suivants. L’utiliser seulement après accord de l’équipe, pas pour masquer un défaut.
+Le backend doit respecter les en-têtes, les préconditions et la distinction [401 / 403 / 404](../../docs/api-review.md) ; accepter indifféremment `401` ou `403` ne vérifie pas cette politique.
+
+**À valider** — `--baseline <fichier>` enregistre les échecs acceptés pour ne pas bloquer les essais suivants. L’utiliser seulement après accord de l’équipe, pas pour masquer un défaut.
 
 ## Place dans la CI
 

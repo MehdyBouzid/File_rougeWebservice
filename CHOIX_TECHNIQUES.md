@@ -6,7 +6,9 @@ Ce document explique les technologies retenues et leurs limites. Pour savoir où
 
 **NestJS structure le backend** en modules par ressource. Cette organisation facilite la répartition du développement et fournit l’injection de dépendances : NestJS transmet aux classes les composants dont elles ont besoin.
 
-**TypeScript vérifie les types à la compilation.** Il aide à détecter les erreurs entre composants, mais ne valide pas les données HTTP reçues. Le [contrôle des entrées](backend/README.md#validation-des-entrées) complète cette vérification à l’exécution.
+**TypeScript vérifie les types à la compilation.** Il aide à détecter les erreurs entre composants, mais ne valide pas les données HTTP reçues.
+
+Le [contrôle des entrées](backend/README.md#validation-des-entrées) complète cette vérification à l’exécution.
 
 Les responsabilités des Controllers, Services, DTO, Entities et Repositories sont centralisées dans l’[architecture backend](backend/architecture-backend.md#modules-et-couches).
 
@@ -16,13 +18,17 @@ Les responsabilités des Controllers, Services, DTO, Entities et Repositories so
 
 **TypeORM associe les classes TypeScript aux tables.** Son intégration NestJS fournit les repositories pour lire et écrire les données. Le pilote `pg` assure la connexion PostgreSQL.
 
-Le repository standard suffit par défaut ; une classe personnalisée n’est pas imposée. Les Services peuvent aussi utiliser du SQL paramétré pour les requêtes spécifiques, selon l’[organisation actuelle](backend/architecture-backend.md#modules-et-couches).
+Le repository standard suffit par défaut ; une classe personnalisée n’est pas imposée.
+
+Les Services peuvent aussi utiliser du SQL paramétré pour les requêtes spécifiques, selon l’[organisation actuelle](backend/architecture-backend.md#modules-et-couches).
 
 ### Évolution explicite du schéma
 
 Les migrations versionnent les évolutions SQL pour permettre leur relecture et leur partage. `synchronize: false` et `migrationsRun: false` évitent les changements de schéma automatiques au démarrage.
 
-Ce choix demande une application explicite des migrations et une coordination entre développeurs. Les [procédures et précautions](docs/docker.md#migrations-typeorm) expliquent l’historique, les dépendances et les risques du retour arrière.
+Ce choix demande une application explicite des migrations et une coordination entre développeurs.
+
+Les [procédures et précautions](docs/docker.md#migrations-typeorm) expliquent l’historique, les dépendances et les risques du retour arrière.
 
 L’enregistrement d’une Entity reste indépendant de la création de sa table : voir le [registre TypeORM](backend/README.md#enregistrement-des-entités).
 
@@ -40,7 +46,9 @@ Pour modifier les sources, consulter l’[architecture OpenAPI](openapi/architec
 
 Python est envisagé pour le simulateur IoT. Aucun programme Python ni configuration du simulateur n’est présent dans le dépôt ; ce choix reste à confirmer.
 
-Le simulateur sera un client HTTP, sans accès direct à PostgreSQL. Son rôle est décrit dans la [conception](docs/design.md#2-responsabilités-des-composants) et son JSON dans le [contrat Mesures](openapi/measurements/measurements-contract.md).
+Le simulateur sera un client HTTP, sans accès direct à PostgreSQL.
+
+Son rôle est décrit dans la [conception](docs/design.md#2-responsabilités-des-composants) et son JSON dans le [contrat Mesures](openapi/measurements/measurements-contract.md).
 
 ## Références
 

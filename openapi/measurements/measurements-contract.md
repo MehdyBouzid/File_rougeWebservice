@@ -51,11 +51,15 @@ Content-Type: application/json
 - `spo2` : entier de `0` à `100`, bornes incluses.
 - `pas` : entier de `0` à `2147483647`, nombre de pas depuis le relevé précédent, et non compteur cumulé.
 
-Zéro est accepté pour les trois mesures et ne représente pas une valeur absente. Les maxima `32767` et `2147483647` sont des limites physiques PostgreSQL, pas des limites médicales. La non-négativité et SpO₂ ≤ `100` sont les règles déjà appliquées.
+Zéro est accepté pour les trois mesures et ne représente pas une valeur absente.
 
-Les champs obligatoires refusent `null`. Les propriétés inconnues sont rejetées dans le lot et les relevés. Les chaînes numériques comme `"75"` ne sont pas converties en nombres. `batchId` n’est ni nettoyé ni soumis à un format UUID. La [conception](../../docs/design.md#contrat-des-mesures) centralise ces décisions.
+Les maxima `32767` et `2147483647` sont des limites physiques PostgreSQL, pas des limites médicales. La non-négativité et SpO₂ ≤ `100` sont les règles déjà appliquées.
 
-**Pour développer sans NestJS :** [lancer Prism](../../docs/outillage-tp3.md#3-mock-prism), puis envoyer le lot à `http://127.0.0.1:4010/measurements`. Le mock ne conserve rien et ne vérifie pas les doublons.
+Les champs obligatoires refusent `null`. Les propriétés inconnues sont rejetées dans le lot et les relevés.
+
+Les chaînes numériques comme `"75"` ne sont pas converties en nombres. `batchId` n’est ni nettoyé ni soumis à un format UUID. La [conception](../../docs/design.md#contrat-des-mesures) centralise ces décisions.
+
+**Pour développer sans NestJS** — [lancer Prism](../../docs/outillage-tp3.md#3-mock-prism), puis envoyer le lot à `http://127.0.0.1:4010/measurements`. Le mock ne conserve rien et ne vérifie pas les doublons.
 
 ## 2. Règles du lot
 
@@ -68,7 +72,9 @@ Les champs obligatoires refusent `null`. Les propriétés inconnues sont rejeté
 
 L’ingestion exige un émetteur authentifié, le scope montre et l’autorisation d’envoyer des mesures pour le patient indiqué. **Connaître `patientId` ne donne aucun droit.**
 
-OAuth 2.0/JWT et des scopes distincts pour montre, patient et soignant sont retenus, avec les valeurs `montre`, `patient` et `soignant` dans le claim `scope`. La montre est rattachée à un seul patient par son [identité d’authentification](../../docs/design.md#identité-dauthentification) ; un autre `patientId` donne `404`. La collecte n’exige aucun consentement : celui-ci porte sur l’accès du soignant aux données.
+OAuth 2.0/JWT et des scopes distincts pour montre, patient et soignant sont retenus, avec les valeurs `montre`, `patient` et `soignant` dans le claim `scope`.
+
+La montre est rattachée à un seul patient par son [identité d’authentification](../../docs/design.md#identité-dauthentification) ; un autre `patientId` donne `404`. La collecte n’exige aucun consentement : celui-ci porte sur l’accès du soignant aux données.
 
 ## 4. Réponses HTTP prévues
 
@@ -96,7 +102,9 @@ Authorization: Bearer <jeton>
 - `startDate` et `endDate` : filtres de période facultatifs.
 - `page` et `size` : [règles de pagination](../../docs/design.md#pagination-des-collections) ; une valeur hors bornes donne `400`.
 
-La réponse `MeasurementPage` suit la [pagination commune](../../docs/design.md#pagination-des-collections) : `items` (relevés), `page`, `size`, `totalItems`, `totalPages` et `links`. Les liens conservent `startDate` et `endDate`. Les relevés sont [triés](../../docs/design.md#tri-des-collections-paginées) du plus récent au plus ancien, puis par identifiant de mesure croissant.
+La réponse `MeasurementPage` suit la [pagination commune](../../docs/design.md#pagination-des-collections) : `items` (relevés), `page`, `size`, `totalItems`, `totalPages` et `links`.
+
+Les liens conservent `startDate` et `endDate`. Les relevés sont [triés](../../docs/design.md#tri-des-collections-paginées) du plus récent au plus ancien, puis par identifiant de mesure croissant.
 
 **Réponses prévues**
 
