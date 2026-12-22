@@ -13,13 +13,13 @@ Ce guide explique où modifier le contrat de Veillo, puis comment le valider et 
 ```text
 openapi.yaml → ressource/paths/ → ressource/components/
                                        ↓
-                              common/ · security/ · cache/
+                              common/ · auth-jwt/ · cache/
 ```
 
 - **[openapi.yaml](../openapi/openapi.yaml)** : point d’entrée, informations générales et références.
 - **Dossiers métier** : opérations, composants propres à la ressource et `<ressource>-contract.md`. Par exemple, [measurements/](../openapi/measurements/) rassemble le contrat d’ingestion.
 - **[common/](../openapi/common/components/)** : identifiants, types de mesure, pagination et erreurs réellement partagés.
-- **[security/](../openapi/security/components/)** : mécanisme Bearer/JWT. Les permissions provisoires restent dans les opérations.
+- **[auth-jwt/](../openapi/auth-jwt/components/)** : mécanisme Bearer/JWT. Les permissions provisoires restent dans les opérations.
 - **[cache/](../openapi/cache/)** : ETag, préconditions et réponses conditionnelles des seuils.
 - **[Bundle](../openapi/bundle.md)** : génération du contrat regroupé et utilisation par les outils.
 

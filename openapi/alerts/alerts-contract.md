@@ -151,4 +151,4 @@ Le webhook signé demandé par le sujet reste à définir, ainsi que son articul
 - Frontière entre statut invalide (`400`) et transition interdite (`409`).
 - Acquittement individuel : aucun état par soignant n’est défini dans le contrat actuel.
 - Nombre minimal de destinataires : `RECEVOIR` en autorise zéro ; ce minimum métier reste à confirmer.
-- Modalités [OAuth/JWT](../security/components/security.yaml).
+- Modalités [OAuth/JWT](../auth-jwt/components/security.yaml).

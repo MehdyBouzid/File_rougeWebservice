@@ -26,7 +26,7 @@ L’API joue le rôle de Resource Server : elle vérifie les jetons et n’en é
 
 **Conception validée :**
 
-- **Jeton :** JWT signé en RS256, avec le schéma de sécurité `bearerAuth` ([security.yaml](../openapi/security/components/security.yaml)).
+- **Jeton :** JWT signé en RS256, avec le schéma de sécurité `bearerAuth` ([security.yaml](../openapi/auth-jwt/components/security.yaml)).
 - **Scope :** un seul par jeton, parmi `montre`, `patient` et `soignant`.
 - **Identité :** le claim `sub` donne l’identité métier par la table technique `identite_authentification` ([conception](../docs/design.md#identité-dauthentification)).
 - **Droits :** la [matrice des permissions](../docs/design.md#matrice-rôles--actions) précède les contrôles d’objet et de consentement.
