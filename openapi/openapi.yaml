@@ -76,7 +76,7 @@ components:
       $ref: ./common/components/examples/examples.yaml#/Conflict
   securitySchemes:
     bearerAuth:
-      $ref: ./security/components/security.yaml#/bearerAuth
+      $ref: ./auth-jwt/components/security.yaml#/bearerAuth
   parameters:
     patientId:
       $ref: ./common/components/parameters/parameters.yaml#/patientId

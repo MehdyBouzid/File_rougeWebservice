@@ -104,4 +104,4 @@ La réponse suit la représentation commune `Patient`. Le paramètre de chemin c
 
 ## Points à valider
 
-- **Sécurité :** modalités [OAuth/JWT](../security/components/security.yaml).
+- **Sécurité :** modalités [OAuth/JWT](../auth-jwt/components/security.yaml).

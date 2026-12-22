@@ -205,7 +205,7 @@ Cela ne prouve pas que la migration a été appliquée sur chaque poste, ni que 
 - Types et formats des identifiants, unités et bornes numériques métier. Les colonnes `NUMERIC(6, 2)` existantes arrondissent les valeurs enregistrées ; une capacité de stockage dépassée est refusée en `400`.
 - L’`ETag` de collection n’est pas retenu ; les autres décisions de cache sont dans le [contrat du cache](../cache/cache-contract.md#décisions-restant-à-valider).
 - Déclenchement d’une alerte aux bornes et modalités d’application de `actif`.
-- Modalités [OAuth/JWT](../security/components/security.yaml).
+- Modalités [OAuth/JWT](../auth-jwt/components/security.yaml).
 
 Les [décisions d’accès, de liste et d’historique](../../docs/design.md#seuils--accès-et-historique) sont validées.
 

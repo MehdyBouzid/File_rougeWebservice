@@ -102,4 +102,4 @@ Les erreurs utilisent `application/problem+json` ; voir la [revue HTTP](../../do
 
 - Format contractuel des identifiants : le schéma `Identifier` partagé reste inchangé.
 - Renouvellement d’un consentement et multiplicité pour un même soignant.
-- Fournisseur et flux OAuth, selon la [définition de sécurité](../security/components/security.yaml). Le lien avec le patient suit l’[identité d’authentification](../../docs/design.md#identité-dauthentification).
+- Fournisseur et flux OAuth, selon la [définition de sécurité](../auth-jwt/components/security.yaml). Le lien avec le patient suit l’[identité d’authentification](../../docs/design.md#identité-dauthentification).
