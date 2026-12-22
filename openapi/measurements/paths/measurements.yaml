@@ -4,14 +4,13 @@ ingestion:
       - Mesures
     operationId: ingestMeasurements
     summary: Enregistrer les mesures envoyées par les montres connectées pour assurer le suivi des patients.
-    description: Le simulateur transmet un lot pour le patient indiqué par patientId ; Scope montre
-      requis (403 sinon). La montre est rattachée à un seul
-      patient ; si patientId désigne un patient inexistant ou un autre patient, la réponse est 404
-      (BOLA en écriture) ; patientId seul n’autorise pas l’envoi. La collecte n’exige aucun consentement, qui porte sur l’accès du soignant aux données. Un
-      relevé invalide entraîne le rejet complet du lot ; l’enregistrement est atomique. Tout batchId
-      existant entraîne 409, contenu identique ou différent. L’évaluation des seuils suit
-      l’enregistrement dans le parcours décrit ; l’ordre technique et ses garanties restent à
-      valider.
+    description: |
+      Le simulateur transmet un lot pour le patient indiqué par patientId. Scope montre requis (403 sinon).
+      La montre est rattachée à un seul patient : si patientId désigne un patient inexistant ou un autre patient, la réponse est 404 (BOLA en écriture). patientId seul n’autorise pas l’envoi.
+      La collecte n’exige aucun consentement, qui porte sur l’accès du soignant aux données.
+      L’enregistrement est atomique : un relevé invalide entraîne le rejet complet du lot.
+      Tout batchId déjà reçu entraîne 409, contenu identique ou différent.
+      L’évaluation des seuils suit l’enregistrement ; l’ordre technique et ses garanties restent à valider.
     x-caller: simulateur
     security:
       - bearerAuth:

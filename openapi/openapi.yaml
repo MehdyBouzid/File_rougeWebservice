@@ -1,13 +1,12 @@
 openapi: 3.1.0
 info:
-  title: API Veillo — TP3
+  title: API Veillo
   version: 0.1.0
-  description: Contrat de travail fondé sur docs/design.md, docs/api.md et docs/api-review.md ;
-    traitements métier codés, routes fermées par défaut en attente de JWT et cache Seuils encore
-    à raccorder. Seuls les champs et contraintes documentés sont
-    imposés. Les formats JSON non définis restent ouverts (voir x-pending-decisions). Les exemples
-    d’erreur sont fictifs. Prism ne vérifie ni les autorisations, ni les transactions, ni la
-    détection des doublons.
+  description: |
+    Contrat de travail fondé sur docs/design.md, docs/api.md et docs/api-review.md.
+    Seuls les champs et contraintes documentés sont imposés ; les formats JSON non définis restent ouverts (voir x-pending-decisions).
+    Les exemples d’erreur sont fictifs.
+    Prism ne vérifie ni les autorisations, ni les signatures JWT, ni les scopes, ni les transactions, ni la détection des doublons.
   contact:
     name: Équipe Veillo
 servers:
@@ -158,8 +157,9 @@ x-pending-decisions:
     propriétés inconnues des mesures sont validés.
   - "Seuils — ETag fort calculé sans colonne de version : algorithme exact, sérialisation canonique
     et gestion de If-Match: * à valider. ETag sur la collection des seuils non retenu."
-  - "Sécurité — flux OAuth (authorizationCode avec PKCE, clientCredentials), URLs du fournisseur et
-    déclaration de schéma oauth2 : non figés, voir docs/outillage-tp3.md."
+  - "Sécurité — bearerAuth et RS256 sont retenus ; le fournisseur d’identité et le flux OAuth
+    (authorizationCode avec PKCE, clientCredentials) restent à valider. Aucun schéma oauth2 n’est
+    déclaré."
   - Corps JSON de confirmation du lot et URI canonique dans Location ; pas de nouvelle route
     inventée.
   - "Propositions à confirmer pour les alertes : valeurSeuil est la borne minimale ou maximale

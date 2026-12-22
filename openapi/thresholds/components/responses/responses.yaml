@@ -1,8 +1,7 @@
 ThresholdNotFound:
-  description: Patient ou seuil inexistant, ou hors du périmètre autorisé de l’appelant (BOLA), à
-    savoir patient non suivi par le soignant, seuil rattaché à un autre patient que celui du chemin,
-    ou consentement valide exigé absent ou retiré. Les cas ne sont pas distinguables dans la
-    réponse.
+  description: |
+    Patient ou seuil inexistant, ou hors du périmètre de l’appelant (BOLA) : patient non suivi par le soignant, seuil d’un autre patient que celui du chemin, ou consentement valide absent ou retiré.
+    Les cas ne sont pas distinguables dans la réponse.
   content:
     application/problem+json:
       schema:
@@ -89,8 +88,8 @@ updatePatientThreshold400:
         erreur:
           $ref: ../../../common/components/examples/examples.yaml#/BadRequest
 updatePatientThreshold404:
-  description: Patient ou seuil inexistant, ou hors du périmètre autorisé de l’appelant (BOLA), à
-    savoir patient non suivi, seuil d’un autre patient ou consentement ACTIF absent, expiré ou retiré.
+  description: |
+    Patient ou seuil inexistant, ou hors du périmètre de l’appelant (BOLA) : patient non suivi, seuil d’un autre patient, ou consentement ACTIF absent, expiré ou retiré.
     Les cas ne sont pas distinguables dans la réponse.
   content:
     application/problem+json:
