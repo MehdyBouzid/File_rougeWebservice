@@ -12,7 +12,13 @@ L’API Veillo est consommée par deux types de clients :
 
 Le simulateur est contrôlable par l’équipe du projet. En revanche, la cadence de mise à jour de l’application mobile n’est pas définie. Pour la décision, nous considérons qu’un client mobile peut rester installé sans être mis à jour immédiatement. Il faut donc pouvoir faire évoluer l’API sans casser les clients qui utilisent déjà la V1.
 
-L’évolution V2 du cache rend notamment `If-Match` obligatoire dans le contrat du PATCH d’un seuil. Les routes de la V1 ne doivent pas changer.
+Pour la décision, nous considérons qu’un client mobile peut rester installé sans être mis à jour immédiatement. Il faut donc pouvoir faire évoluer l’API sans casser les clients qui utilisent déjà la V1.
+
+### Pourquoi deux contrats ?
+
+Le TP6 apprend à faire évoluer une API sans imposer une mise à jour simultanée à tous ses clients. La [V1](../../openapi/openapi.yaml) reste la référence des clients existants.
+
+La [V2](../../openapi/openapi-v2.yaml) décrit la cible de migration. Les conserver côte à côte permet de mesurer la rupture avant de déployer les nouvelles routes.
 
 ## Cadre du TP6
 
@@ -25,15 +31,26 @@ L’évolution V2 du cache rend notamment `If-Match` obligatoire dans le contrat
 - comparer la V2 à la V2 dans la CI pour prévenir les futures ruptures ;
 - justifier la stratégie dans un ADR (ce document).
 
-**Extension facultative :** l’implémentation des routes `/v2` n’est pas exigée (page 3 du support). Le TP demande le contrat V2, pas son code.
+**Extension facultative** — l’implémentation des routes `/v2` n’est pas exigée (page 3 du support). Le TP demande le contrat V2, pas son code.
 
-**Choix de l’équipe :** pour le sujet Santé, le support suggère l’évolution des seuils. La V2 rend donc `If-Match` obligatoire sur le PATCH d’un seuil. La V1 le déclare facultatif ; un client V1 qui n’envoie pas l’en-tête n’est pas compatible avec le contrat V2. Ce changement incompatible est la raison d’être pédagogique de la V2.
+### Quelle version lit-on ?
 
-**Versions à distinguer :**
+Les deux fichiers utilisent la même spécification **OpenAPI 3.1.0** (`openapi`). Le champ `info.version` identifie la version du document. Le client choisit la version de l’API par l’URL.
 
-- `openapi: 3.1.0` est la version de la spécification OpenAPI utilisée pour écrire le contrat ;
-- `info.version` (`0.1.0` en V1, `2.0.0` en V2) est la version du document de contrat ;
-- la version de l’API, celle que voit un client, est le préfixe d’URI : V1 sans préfixe, V2 sous `/v2`.
+| API | `info.version` | Exemple de chemin |
+|---|---|---|
+| V1 | `0.1.0` | `/patients/{patientId}/seuils/{seuilId}` |
+| V2 | `2.0.0` | `/v2/patients/{patientId}/seuils/{seuilId}` |
+
+### Rupture sur le PATCH d’un seuil
+
+**La rupture porte sur la validation de la requête.** Un client généré à partir de la [déclaration V1](../../openapi/cache/components/parameters/parameters.yaml) peut omettre `If-Match` (`required: false`).
+
+La [déclaration V2](../../openapi/cache/components/parameters/parameters-v2.yaml) impose cet en-tête (`required: true`). Un validateur V2 peut donc rejeter cette omission avant le Service.
+
+En V1, cette souplesse laisse le [Service Seuils](../../backend/src/features/thresholds/services/thresholds.service.ts) produire `428` si l’en-tête manque. Il exige déjà la précondition pour modifier un seuil.
+
+Si un autre soignant a modifié le seuil depuis sa lecture, l’ancien ETag ne correspond plus et le Service renvoie `412` pour éviter d’écraser la modification.
 
 ## Options considérées
 
@@ -62,8 +79,6 @@ Exemples : sélectionner la version avec un media type dédié dans `Accept` et 
 
 Nous versionnons l’API par préfixe d’URI. Les chemins existants sans préfixe restent ceux de la V1 ; aucun préfixe `/v1` ne leur est ajouté. Les nouvelles routes du contrat V2 utilisent `/v2`.
 
-Les contrats sont maintenus séparément : `openapi/openapi.yaml` pour la V1 et `openapi/openapi-v2.yaml` pour la V2. Dans cette évolution, le PATCH V2 d’un seuil exige `If-Match`, contrairement à la déclaration facultative de la V1.
-
 ## Conséquences
 
 ### Cache
@@ -75,18 +90,14 @@ Les contrats sont maintenus séparément : `openapi/openapi.yaml` pour la V1 et 
 
 ### Documentation et validation
 
-- Les contrats V1 et V2, leurs bundles et leurs exemples doivent rester identifiables séparément.
-- Les changements cassants de V2 sont documentés et justifiés dans le [rapport oasdiff V1/V2](../oasdiff-v1-v2.md). Ce rapport décrit la rupture initiale ; il ne remplace pas le contrôle de compatibilité de la V2.
-- Le lint OpenAPI doit s’exécuter sur les deux contrats (exigence du TP6). Pour les évolutions ultérieures, oasdiff compare la V2 proposée à la V2 de la branche par défaut, et non à la V1.
-- Les tests doivent couvrir les routes de chaque version et les préconditions de cache, en particulier le comportement de `If-Match` dans les contrats V1 et V2.
+**Spectral** vérifie que chaque contrat respecte les règles du projet. La [CI](../../.github/workflows/ci.yml) contrôle uniquement la V1. Le TP6 exige aussi le contrôle de la V2.
 
-Trois outils se complètent pour prévenir les ruptures de compatibilité :
+**OASDiff** détecte les ruptures entre deux contrats.
 
-| Outil | Ce qu’il contrôle | Périmètre actuel |
-|---|---|---|
-| Spectral | La qualité du contrat OpenAPI (règles de style et règles propres à Veillo). | V1 en CI ; V2 non lint en CI. |
-| oasdiff | Les ruptures de compatibilité entre deux contrats. | V2 de la pull request comparée à la V2 de la branche par défaut (pull requests vers cette branche seulement). |
-| Schemathesis | La conformité du backend en marche à son contrat, et la détection de régressions. | V1 seulement ; il ne compare pas deux versions. Voir le [guide Schemathesis](../../openapi/schemathesis/schemathesis.md). |
+- Le [rapport V1/V2](../oasdiff-v1-v2.md) documente la rupture volontaire. Le changement de chemin masque la différence sur `If-Match` dans ce rapport. Il faut donc aussi comparer les déclarations du paramètre.
+- La [comparaison V2/V2](../../.github/workflows/oasdiff-v2.yml) détecte les ruptures ultérieures sur les pull requests vers la branche par défaut, si celle-ci possède déjà une V2.
+
+**Schemathesis** vérifie les réponses HTTP du serveur à partir du contrat V1. Les [essais locaux](../../openapi/schemathesis/schemathesis.md) ont uniquement observé des `401` sur `GET /alerts`.
 
 ### Arrêt de la V1
 
@@ -96,26 +107,19 @@ La V1 est dépréciée à compter du **3 décembre 2026 à 00:00 UTC** et son ar
 - `Sunset: Thu, 03 Jun 2027 00:00:00 GMT` (date HTTP définie par la RFC 8594) ;
 - `Link: </v2{chemin-et-requête}>; rel="successor-version"`.
 
-Avant le retrait, l’équipe devra recenser les consommateurs et vérifier que les clients concernés ont migré ou qu’une exception a été décidée. Le préfixe `/v2` ne signifie pas, à lui seul, que la V1 est arrêtée avant cette date.
+Le [middleware V1](../../backend/src/common/http/v1-deprecation.middleware.ts) annonce l’échéance. Le retrait effectif reste à organiser après vérification des migrations ou des exceptions accordées.
 
 ### Migration des clients
 
-La migration d’un client V1 vers la V2 consistera à :
+**La migration est bloquée tant que les routes V2 ne sont pas disponibles.** Une fois celles-ci déployées, le client devra suivre ces étapes.
 
-1. lire l’en-tête `Link` (`rel="successor-version"`) de la réponse V1 ;
-2. préfixer les URI par `/v2` ;
-3. envoyer `If-Match` avec l’ETag lu sur le seuil pour tout PATCH d’un seuil.
-
-Cette migration n’est pas possible aujourd’hui : l’implémentation des routes `/v2`, facultative dans le TP, n’est pas réalisée (voir ci-dessous).
+1. Utiliser l’URI indiquée par `Link` sur la réponse V1. Elle contient déjà le préfixe `/v2`.
+2. Pour modifier un seuil, le lire en V2 avec `GET` et conserver son `ETag`.
+3. Envoyer cet ETag dans `If-Match` lors du `PATCH` sur la même URI V2.
 
 ## État d’implémentation
 
-| Élément | État |
-|---|---|
-| Contrat V1 (`openapi.yaml`) et routes V1 | Implémentés ; les opérations sont marquées `deprecated: true` et les réponses portent `Deprecation`, `Sunset` et `Link`. |
-| Contrat V2 (`openapi-v2.yaml`) | Écrit, lint Spectral et Redocly sans erreur. |
-| Routes `/v2` du backend | **Non implémentées** (extension facultative du TP). Le `Link` des réponses V1 désigne des routes qui n’existent pas. |
-| Lint Spectral dans la CI | V1 seulement ; le contrat V2 n’est pas encore lint en CI, alors que c’est une exigence obligatoire. |
-| Comparaison oasdiff V2/V2 | Workflow présent ; il ne s’exécute que pour les pull requests dont la cible est la branche par défaut. |
+- **V1** — Les 13 opérations du contrat sont marquées `deprecated: true`. Les routes métier sont présentes, mais leurs Guards répondent `401` en attendant le JWT du TP8. Les contrôles `428` et `412` décrits plus haut se trouvent après cette étape.
+- **V2** — Le contrat existe et les derniers contrôles locaux documentés (Spectral et Redocly) étaient sans erreur. Les routes `/v2` annoncées par `Link` ne sont pas implémentées.
 
 Le suivi du code est dans le [README du backend](../../backend/README.md#routes-et-traitements-présents).

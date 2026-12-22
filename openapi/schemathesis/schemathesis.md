@@ -1,6 +1,6 @@
 # Tests contractuels — Schemathesis (TP5)
 
-Schemathesis génère des requêtes depuis OpenAPI et vérifie les réponses HTTP. Commencer sur Prism pour explorer le contrat, puis tester chaque route NestJS lorsqu’elle sera implémentée.
+Schemathesis génère des requêtes depuis OpenAPI et vérifie les réponses HTTP. Sur NestJS, les deux essais locaux de You couvrent uniquement le refus en `401` de `GET /alerts` sans jeton.
 
 Ce guide prépare les tests du TP5. Les supports officiels ne sont pas présents dans le dépôt : confirmer les critères de livraison avec le PDF du formateur.
 
@@ -128,18 +128,54 @@ docker run --rm schemathesis/schemathesis:stable explain ST103
 
 Lire aussi le nombre d’opérations et de cas réellement exécutés. Les schémas ouverts, notamment les enveloppes de listes, limitent ce que l’outil peut vérifier.
 
-## Passer au backend NestJS
+## Résultats de You sur NestJS V1
 
-Tester les routes disponibles, pas toute la suite sur des controllers vides. Les créations, modifications et suppressions exigent une base de test isolée avec des données fictives.
+**207 cas réussis, tous en `401 Unauthorized`, sur la seule opération `listAlerts` (`GET /alerts`).** Sans jeton, le Guard arrête la requête avant le Service.
 
-Le [guide d’intégration](../../docs/tests/integration-testing.md#isoler-et-réinitialiser-les-données) précise l’isolation et la réinitialisation attendues. Le Compose habituel cible la base de développement ; le parcours isolé reste à implémenter. Tant que ce prérequis n’est pas satisfait, rester sur Prism ou des lectures.
+L’avertissement `Authentication failed` signale cette limite. Aucun cas n’a obtenu une liste d’alertes.
 
-1. **Démarrer l’environnement** avec `docker compose up -d --build` et vérifier le port publié avec `docker compose ps`, selon [docker.md](../../docs/docker.md).
-2. **Joindre le backend.** Sur Docker Desktop, pour le port hôte par défaut : `--url http://host.docker.internal:3000`. Ce parcours Schemathesis reste **non testé** ; adapter le port publié.
-3. **Commencer par une lecture implémentée**, par exemple `--include-operation-id listAlerts --mode positive --phases examples,coverage`, puis les opérations d’écriture disponibles.
-4. **Explorer les données invalides** en retirant `--mode positive`. Vérifier notamment le `400` prévu pour les propriétés inconnues des requêtes de seuils.
-5. **Tester la sécurité** lorsque JWT sera implémenté, avec les identités, scopes et objets de test adaptés. Réactiver `ignored_auth` et examiner `object_level_authorization`.
-6. **Élargir les phases** en retirant `--phases` : exemples, couverture, fuzzing et tests à état.
+You a reconstruit le backend et lancé `node dist/main.js` sur l’hôte, port `3300`, avec PostgreSQL 17 jetable sans migrations. `GET /health/live` a répondu `200`.
+
+Schemathesis 4.33.4 a utilisé le bundle V1 et la configuration TOML, sans les exclusions Prism.
+
+| Essai | Générés | Réussis | Échecs |
+| --- | ---: | ---: | ---: |
+| Exemples et couverture en mode positif | 24 | 24 | 0 |
+| Exemples, couverture et fuzzing avec tous les contrôles | 183 | 183 | 0 |
+
+La couverture maximale rapportée atteint **1 opération sur 13, 6 paramètres sur 29 et 1 réponse sur 63**.
+
+Un contrôle séparé avec `curl` a confirmé sur le `401` les en-têtes `Content-Type: application/problem+json`, `WWW-Authenticate: Bearer`, `Deprecation`, `Sunset` et `Link` vers `/v2/alerts`.
+
+### Rejouer les deux essais
+
+Depuis la racine sur Docker Desktop, avec le backend de test déjà disponible sur le port `3300`, lancer le premier essai.
+
+```bash
+docker run --rm -v "$PWD/openapi:/openapi:ro" -w /tmp schemathesis/schemathesis:stable \
+  --config-file /openapi/schemathesis/schemathesis.toml run /openapi/openapi.bundle.yaml \
+  --url http://host.docker.internal:3300 --include-operation-id listAlerts \
+  --phases examples,coverage --mode positive
+```
+
+Pour le second essai, remplacer toute la dernière ligne par `--checks all --phases examples,coverage,fuzzing`.
+
+Pour retrouver la génération observée, utiliser la même version, le même contrat et ajouter `--seed` avec la graine de l’essai.
+
+- **Essai 1** — `11906071009742438780220392729292878868`
+- **Essai 2** — `277190811429338847931286787247701389242`
+
+### Limites et reprise après le JWT du TP8
+
+Les essais locaux ne couvrent ni les 12 autres opérations, ni la V2, ni le démarrage complet sous Compose, ni l’exécution GitHub Actions. Ils ne démontrent aucun accès métier à PostgreSQL.
+
+Après l’implémentation du JWT du TP8, utiliser de véritables jetons de test, sans mock d’authentification, et une [base isolée et réinitialisable](../../docs/tests/integration-testing.md#isoler-et-réinitialiser-les-données) avec migrations et données fictives.
+
+Le Compose habituel cible la base de développement.
+
+1. Rejouer `listAlerts` avec une identité autorisée et vérifier le succès, les filtres et la pagination.
+2. Vérifier les droits selon les identités, les scopes et les objets, puis les données invalides.
+3. Étendre aux écritures et aux préconditions HTTP sur les routes concernées (`ETag`, `If-Match`, `428`), puis aux tests à état.
 
 - **Fuzzing :** générer de nombreuses variantes de requêtes pour explorer des cas difficiles à prévoir à la main.
 - **Tests à état :** enchaîner des opérations en réutilisant les données obtenues aux étapes précédentes, lorsque les liens du contrat le permettent.
@@ -152,9 +188,15 @@ Ne pas conserver automatiquement les exclusions Prism. Le backend doit respecter
 
 La CI doit rejouer les tests sur les contributions et signaler les régressions. Un échec Schemathesis renvoie un code non nul et fait échouer le job.
 
-Le job `contract` de [ci.yml](../../.github/workflows/ci.yml) démarre PostgreSQL, construit et démarre le backend, attend le endpoint de santé, puis exécute Schemathesis dans Docker. Il s’exécute sur les pushs et pull requests. Les exclusions Prism ne sont pas reprises automatiquement sur le backend. Le workflow séparé [schemathesis.yml](../../.github/workflows/schemathesis.yml) reste désactivé.
+Le job `contract` de [ci.yml](../../.github/workflows/ci.yml) démarre PostgreSQL, construit et démarre le backend, attend le endpoint de santé, puis exécute Schemathesis dans Docker.
 
-Pour exporter les résultats, les options `--report junit --report-dir <dossier>` existent dans l’aide consultée, mais l’export n’a pas été testé. Ne pas versionner `schemathesis-report/` ni `schema-coverage.html`, et ne pas publier de secrets ou de données de santé dans les rapports.
+Il s’exécute sur les pushs, les pull requests et sur déclenchement manuel. Il cible tout le bundle V1 avec `--checks all`, sans passer le fichier TOML local. Les exclusions Prism ne sont pas reprises automatiquement sur le backend.
+
+Le workflow séparé [schemathesis.yml](../../.github/workflows/schemathesis.yml) reste désactivé.
+
+Pour exporter les résultats, les options `--report junit --report-dir <dossier>` existent dans l’aide consultée, mais l’export n’a pas été testé.
+
+Ne pas versionner `schemathesis-report/` ni `schema-coverage.html`, et ne pas publier de secrets ou de données de santé dans les rapports.
 
 ## Livraison et décisions ouvertes
 
@@ -165,4 +207,4 @@ Critères de travail à confirmer avec le PDF du TP5 :
 - Un workflow vert sur pull request et un compte rendu court des commandes, résultats et décisions.
 - Aucune modification du contrat OpenAPI sans validation.
 
-**Restent à décider :** authentification des tests réels, types des identifiants, CI limitée au mock ou incluant NestJS/PostgreSQL, politique de baseline et de rapports, exigences exactes du TP5.
+**Restent à décider** — types des identifiants, politique de baseline et de rapports, exigences exactes du TP5.

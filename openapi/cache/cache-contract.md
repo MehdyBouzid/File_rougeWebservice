@@ -44,7 +44,7 @@ Le client conserve cette valeur opaque entre guillemets et la renvoie telle quel
 
 **`If-Match`** est exigé sur PATCH et utilise une comparaison forte. Une valeur périmée donne `412` ; son absence donne `428`.
 
-OpenAPI déclare ce paramètre facultatif pour laisser le backend produire `428`, plutôt qu’un rejet préalable par un outil de validation. Cela ne le rend pas facultatif dans l’usage de l’API.
+Seul le contrat V1 déclare ce paramètre facultatif. La [décision de versionnement](../../docs/adr/0001-versioning.md#rupture-sur-le-patch-dun-seuil) explique ce choix et la rupture en V2.
 
 ## Cache-Control : politique à choisir
 
