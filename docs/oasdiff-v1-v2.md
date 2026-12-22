@@ -3,6 +3,8 @@
 Rapport généré avec `oasdiff breaking openapi/openapi.yaml openapi/openapi-v2.yaml --format markdown`.
 La V2 préfixe les URI par `/v2` ; les URI V1 restent sans préfixe dans `openapi.yaml`.
 
+**Rôle d’oasdiff :** comparer deux contrats OpenAPI et détecter les changements qui casseraient un client existant. Ce rapport documente la rupture voulue entre la V1 et la V2. La CI compare ensuite chaque V2 proposée à la V2 de la branche cible. La décision de versionnement est dans l’[ADR 0001](adr/0001-versioning.md#cadre-du-tp6).
+
 ## API Changes
 
 ### GET /alerts

@@ -1,7 +1,7 @@
 AlertNotFound:
-  description: Alerte inexistante ou hors du périmètre autorisé de l’appelant (BOLA), notamment si
-    elle concerne un patient non suivi par le soignant ou si le consentement valide exigé est absent
-    ou retiré. Les cas ne sont pas distinguables dans la réponse.
+  description: |
+    Alerte inexistante ou hors du périmètre de l’appelant (BOLA) : patient non suivi par le soignant, consentement valide absent ou retiré.
+    Les cas ne sont pas distinguables dans la réponse.
   content:
     application/problem+json:
       schema:

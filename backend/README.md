@@ -17,7 +17,28 @@ Cette section est la référence unique de l’état d’implémentation. Les [s
 - **Fermées en `401` :** un Guard par ressource répond toujours `401` avec `WWW-Authenticate: Bearer`, car OAuth/JWT n’est pas raccordé. Remplacer les Guards par la vérification du JWT, qui fournit `request.user`, est le dernier prérequis avant d’ouvrir les routes.
 - **Contrôles d’accès :** l’identité du soignant est transmise au Service. Le suivi et un consentement actif sont exigés pour Patients, Seuils, la consultation des Mesures et les Alertes ; Consentements se limite au périmètre du patient connecté. La règle de consentement est partagée dans [consent-validity.ts](src/features/consents/consent-validity.ts).
 - **Cache HTTP des Seuils :** les réponses de détail portent un ETag fort ; `If-None-Match` renvoie `304` après le contrôle d’accès, et le PATCH vérifie `If-Match` sur le seuil verrouillé (`428` absent, `412` non correspondant).
-- **Reste à raccorder :** OAuth/JWT et les contrôles d’accès sur les routes, durcissement (TP9) et scénarios d’intégration métier avec persistance.
+- **Versioning :** seule la V1 est servie ; ses réponses portent les en-têtes `Deprecation`, `Sunset` et `Link`. Le contrat [V2](../openapi/openapi-v2.yaml) n’a aucune route `/v2` implémentée : cette extension est facultative dans le TP6 ([ADR 0001](../docs/adr/0001-versioning.md#état-dimplémentation)).
+- **Reste à raccorder :** OAuth/JWT et les contrôles d’accès sur les routes ([TP S8](#tp-s8--authentification-et-autorisation)), durcissement (TP9) et scénarios d’intégration métier avec persistance.
+
+## TP S8 — Authentification et autorisation
+
+L’API joue le rôle de Resource Server : elle vérifie les jetons et n’en émet aucun. La [conception](../docs/design.md#7-sécurité) détaille le mécanisme, le [contrat](../docs/api.md#règles-daccès-communes) décrit le comportement attendu.
+
+**Conception validée :**
+
+- **Jeton :** JWT signé en RS256, avec le schéma de sécurité `bearerAuth` ([security.yaml](../openapi/security/components/security.yaml)).
+- **Scope :** un seul par jeton, parmi `montre`, `patient` et `soignant`.
+- **Identité :** le claim `sub` donne l’identité métier par la table technique `identite_authentification` ([conception](../docs/design.md#identité-dauthentification)).
+- **Droits :** la [matrice des permissions](../docs/design.md#matrice-rôles--actions) précède les contrôles d’objet et de consentement.
+
+**Reste à réaliser :**
+
+- Finalisation et validation du contrat OpenAPI.
+- Installation de `jose` dans `backend/`.
+- Migration et Entity `identite_authentification` à créer.
+- Vérification des JWT et des claims, en remplacement des Guards qui répondent `401`.
+- Contrôles d’autorisation sur les routes.
+- Tests de sécurité et intégration CI.
 
 ## Environnement technique
 

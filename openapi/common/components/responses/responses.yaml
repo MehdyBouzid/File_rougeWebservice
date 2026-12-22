@@ -1,8 +1,9 @@
 Unauthorized:
-  description: Authentification absente ou invalide ; aucun appelant authentifié ne peut être établi.
-    Couvre notamment l’en-tête Bearer absent et le jeton malformé, non signé, signé par une autre clé,
-    expiré ou destiné à un autre émetteur ou à une autre audience. Toute erreur de vérification donne
-    401, jamais 500. Un jeton valide dont le sub n’est associé à aucune identité donne aussi 401.
+  description: |
+    Authentification absente ou invalide : aucun appelant authentifié ne peut être établi.
+    Couvre l’en-tête Bearer absent et le jeton malformé, non signé, signé par une autre clé, expiré ou destiné à un autre émetteur ou à une autre audience.
+    Un jeton valide dont le sub n’est associé à aucune identité donne aussi 401.
+    Toute erreur de vérification donne 401, jamais 500.
   content:
     application/problem+json:
       schema:
@@ -27,11 +28,9 @@ Unauthorized:
         jetonInvalide:
           value: Bearer error="invalid_token"
 Forbidden:
-  description: Appelant authentifié dont le rôle ou les scopes ne permettent pas cette opération
-    (BFLA), par exemple un jeton de montre ou de patient sur une opération réservée aux soignants,
-    ou dont le type d’identité est incompatible avec le scope exigé.
-    Ce code ne traduit jamais l’appartenance d’un objet, car un objet hors du périmètre de
-    l’appelant renvoie 404.
+  description: |
+    Appelant authentifié dont le scope ne permet pas l’opération (BFLA) : par exemple un jeton de montre ou de patient sur une opération réservée aux soignants, ou un type d’identité incompatible avec le scope exigé.
+    Ce code ne traduit jamais l’appartenance d’un objet : un objet hors du périmètre de l’appelant renvoie 404.
   content:
     application/problem+json:
       schema:
@@ -49,9 +48,9 @@ Forbidden:
           - Bearer error="insufficient_scope"
       example: Bearer error="insufficient_scope"
 PatientNotFound:
-  description: Patient inexistant ou hors du périmètre autorisé de l’appelant (BOLA), notamment s’il
-    n’est pas suivi par le soignant ou si le consentement valide exigé est absent ou retiré, ou, à
-    l’ingestion, s’il n’est pas le patient rattaché à la montre. Les cas ne sont pas distinguables dans la réponse.
+  description: |
+    Patient inexistant ou hors du périmètre de l’appelant (BOLA) : patient non suivi par le soignant, consentement valide absent ou retiré, ou, à l’ingestion, patient différent de celui rattaché à la montre.
+    Les cas ne sont pas distinguables dans la réponse.
   content:
     application/problem+json:
       schema:
