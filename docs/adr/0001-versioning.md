@@ -80,6 +80,14 @@ Les contrats sont maintenus séparément : `openapi/openapi.yaml` pour la V1 et 
 - Le lint OpenAPI doit s’exécuter sur les deux contrats (exigence du TP6). Pour les évolutions ultérieures, oasdiff compare la V2 proposée à la V2 de la branche par défaut, et non à la V1.
 - Les tests doivent couvrir les routes de chaque version et les préconditions de cache, en particulier le comportement de `If-Match` dans les contrats V1 et V2.
 
+Trois outils se complètent pour prévenir les ruptures de compatibilité :
+
+| Outil | Ce qu’il contrôle | Périmètre actuel |
+|---|---|---|
+| Spectral | La qualité du contrat OpenAPI (règles de style et règles propres à Veillo). | V1 en CI ; V2 non lint en CI. |
+| oasdiff | Les ruptures de compatibilité entre deux contrats. | V2 de la pull request comparée à la V2 de la branche par défaut (pull requests vers cette branche seulement). |
+| Schemathesis | La conformité du backend en marche à son contrat, et la détection de régressions. | V1 seulement ; il ne compare pas deux versions. Voir le [guide Schemathesis](../../openapi/schemathesis/schemathesis.md). |
+
 ### Arrêt de la V1
 
 La V1 est dépréciée à compter du **3 décembre 2026 à 00:00 UTC** et son arrêt est fixé au **3 juin 2027 à 00:00 UTC**, soit une période de transition de six mois. Chaque réponse d’une opération V1 annonce ces dates et la route V2 correspondante :
