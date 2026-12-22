@@ -87,7 +87,7 @@ Le backend utilise par défaut `http://localhost:3000` (`GET /` répond actuelle
 
 **Code présent :** un socle NestJS/PostgreSQL et les traitements des six ressources. L’état des routes, des contrôles d’accès et de ce qui reste à raccorder est détaillé dans [Routes et traitements présents](backend/README.md#routes-et-traitements-présents). L’historique SQL de chaque base se vérifie avec le [guide Docker](docs/docker.md#migrations-typeorm).
 
-**À terminer :** OAuth 2.0/JWT selon les [principes de sécurité](docs/design.md#7-sécurité) (choix et modalités à définir), cache HTTP et `ETag` (TP6), durcissement (TP9), tests d’intégration, simulateur, notifications push et webhook signé.
+**À terminer :** OAuth 2.0/JWT selon les [principes de sécurité](docs/design.md#7-sécurité) (choix et modalités à définir), routes V2 (extension facultative du TP6), durcissement (TP9), tests d’intégration, simulateur, notifications push et webhook signé.
 
 Des tests unitaires et HTTP sont présents, sans preuve que tous les parcours fonctionnent avec PostgreSQL ni qu’ils respectent entièrement le contrat. Les [commandes de test](backend/README.md#build-et-tests) indiquent comment lancer les suites et leurs limites.
 
@@ -221,8 +221,10 @@ Le guide backend détaille aussi les [erreurs HTTP](backend/README.md#erreurs-ht
 
 ## 10. TP6 — Versioning, cache HTTP et concurrence optimiste
 
-Faire évoluer l’API sans casser les clients existants, optimiser les échanges HTTP et protéger les modifications concurrentes. Le contrat des requêtes conditionnelles est défini ; son implémentation reste à réaliser.
+Faire évoluer l’API sans casser les clients existants, optimiser les échanges HTTP et protéger les modifications concurrentes. Le cache HTTP des Seuils (`ETag`, `If-None-Match`, `If-Match`) est implémenté en V1 ; le contrat V2, exigé par le TP, existe ; l’implémentation de ses routes `/v2` est facultative et n’est pas réalisée.
 
+- [ADR 0001 — Versionnement](docs/adr/0001-versioning.md) : exigences du TP6, choix du préfixe d’URI, dépréciation de la V1, migration des clients et état d’implémentation.
+- [Contrat V2](openapi/openapi-v2.yaml) et [rapport oasdiff V1/V2](docs/oasdiff-v1-v2.md) : rupture voulue (`If-Match` obligatoire) et rôle d’oasdiff.
 - [Contrat du cache HTTP](openapi/cache/cache-contract.md) : ETag, préconditions, réponses `304/412/428`, précautions d’accès et décisions restantes.
 - [Composants OpenAPI du cache](openapi/cache/components/) : paramètres, en-têtes, réponses et exemples partagés à consulter pour faire évoluer ce contrat.
 - [Opérations Seuils](openapi/thresholds/paths/seuils.yaml) : références du cache dans les opérations HTTP concernées.
