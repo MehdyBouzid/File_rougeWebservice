@@ -1,8 +1,8 @@
 ETag:
-  description: Validateur fort de la représentation du seuil, calculé par le backend à partir de sa
-    représentation complète. Valeur opaque entre guillemets, à renvoyer telle quelle dans If-Match
-    ou If-None-Match ; le client ne doit pas l’interpréter.
+  description: Validateur fort SHA-256 de la représentation JSON complète du seuil. Valeur opaque
+    entre guillemets, à renvoyer telle quelle dans If-Match ou If-None-Match ; le client ne doit pas
+    l’interpréter.
   required: true
   schema:
     type: string
-  example: '"4b1f0c9e7a3d2e58"'
+  example: '"6498ba75f75d90c189ed5a2bd563d4e58aa21e98d3773ce4e74a5b0f1ac18fd1"'

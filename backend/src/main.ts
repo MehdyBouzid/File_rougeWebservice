@@ -2,8 +2,11 @@ import { NestFactory } from '@nestjs/core';
 import type { INestApplication } from '@nestjs/common';
 import * as OpenApiValidator from 'express-openapi-validator';
 import { resolve } from 'node:path';
+import type { Express } from 'express';
 import { AppModule } from './app.module';
 import { ProblemDetailsFilter } from './common/http/problem-details.filter';
+import { createOpenApiMethodsMiddleware } from './common/http/openapi-methods.middleware';
+import { configureV1DeprecationHeaders } from './common/http/v1-deprecation.middleware';
 import { createGlobalValidationPipe } from './validation.pipe';
 
 /**
@@ -11,17 +14,21 @@ import { createGlobalValidationPipe } from './validation.pipe';
  * d'erreurs Problem Details. Partagée avec les tests e2e.
  */
 export function configureHttp(app: INestApplication): void {
-  const openApiMiddlewares = OpenApiValidator.middleware({
-    apiSpec: resolve(__dirname, '../../openapi/openapi.bundle.yaml'),
-    validateRequests: false,
-    validateResponses: true,
-    validateSecurity: false,
-    fileUploader: false,
-    ignoreUndocumented: true,
-  });
-  for (const openApiMiddleware of openApiMiddlewares) {
-    app.use(openApiMiddleware);
-  }
+  configureV1DeprecationHeaders(app);
+  const apiSpec = resolve(__dirname, '../../openapi/openapi.bundle.yaml');
+  const expressApp = app.getHttpAdapter().getInstance() as Express;
+  expressApp.disable('etag');
+  app.use(createOpenApiMethodsMiddleware(apiSpec));
+  app.use(
+    ...OpenApiValidator.middleware({
+      apiSpec,
+      validateRequests: false,
+      validateResponses: true,
+      validateSecurity: false,
+      fileUploader: false,
+      ignoreUndocumented: true,
+    }),
+  );
   app.useGlobalPipes(createGlobalValidationPipe());
   app.useGlobalFilters(new ProblemDetailsFilter());
 }

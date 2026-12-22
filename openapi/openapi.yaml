@@ -7,6 +7,8 @@ info:
     Seuls les champs et contraintes documentés sont imposés ; les formats JSON non définis restent ouverts (voir x-pending-decisions).
     Les exemples d’erreur sont fictifs.
     Prism ne vérifie ni les autorisations, ni les signatures JWT, ni les scopes, ni les transactions, ni la détection des doublons.
+    Les opérations V1 sont dépréciées depuis le 3 décembre 2026 et leur arrêt est prévu le 3 juin 2027 ;
+    chaque réponse annonce son équivalent V2 dans l’en-tête Link.
   contact:
     name: Équipe Veillo
 servers:
@@ -155,11 +157,13 @@ x-pending-decisions:
   - Unités des mesures, éventuelles validations métier supplémentaires, bornes de période et corps
     de réponses définitifs. Les entiers, bornes numériques, propriétés obligatoires et refus des
     propriétés inconnues des mesures sont validés.
-  - "Seuils — ETag fort calculé sans colonne de version : algorithme exact, sérialisation canonique
-    et gestion de If-Match: * à valider. ETag sur la collection des seuils non retenu."
+  - Identification du simulateur et rattachement montre-patient pour patientId.
   - "Sécurité — bearerAuth et RS256 sont retenus ; le fournisseur d’identité et le flux OAuth
     (authorizationCode avec PKCE, clientCredentials) restent à valider. Aucun schéma oauth2 n’est
     déclaré."
+  - "Périmètre du consentement encore ouvert pour GET /alerts et PATCH /alerts/{alertId}. Le
+    contrôle est validé pour les lectures Patients et les quatre opérations Seuils ; absence de
+    consentement actif : 404 en accès direct, exclusion des patients de leur collection."
   - Corps JSON de confirmation du lot et URI canonique dans Location ; pas de nouvelle route
     inventée.
   - "Propositions à confirmer pour les alertes : valeurSeuil est la borne minimale ou maximale

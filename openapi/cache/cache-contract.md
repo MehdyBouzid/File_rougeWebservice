@@ -142,9 +142,9 @@ Sur GET, évaluer `If-None-Match` seulement après les contrôles d’accès et 
 
 Ne pas partager une réponse privée entre utilisateurs ni exposer de donnée de santé dans les en-têtes ou les logs. La politique de conservation doit aussi tenir compte du retrait du consentement.
 
-## Ce qui reste à développer
+## État de l’implémentation
 
-Le [guide d’implémentation](../../backend/src/common/cache/cache-implementation.md) indique où développer les utilitaires, leurs tests et leur raccordement. Aucun utilitaire n’est encore implémenté. Le Service Seuils prépare la transaction du PATCH ; le contrôle `If-Match` et les ETag restent à raccorder : voir [Routes et traitements présents](../../backend/README.md#routes-et-traitements-présents).
+Les [utilitaires ETag](../../backend/src/common/cache/etag.util.ts), les Controllers et le Service Seuils implémentent les ETag forts, `If-None-Match` et le contrôle transactionnel de `If-Match`. La représentation utilisée pour le calcul est le `ThresholdDto`, sérialisé en JSON puis haché avec SHA-256. Le détail de l’implémentation est dans le [guide du cache](../../backend/src/common/cache/cache-implementation.md).
 
 Le [guide des seuils](../thresholds/thresholds-contract.md#requêtes-conditionnelles-etag) décrit la transaction prévue, le verrou de ligne et l’index unique partiel. Leur rôle est distinct : l’`ETag` protège l’état lu, l’index protège l’unicité du seuil actif.
 
@@ -152,9 +152,8 @@ Le suivi et un consentement `ACTIF` sont requis pour les quatre opérations Seui
 
 ## Décisions restant à valider
 
-- Algorithme de l’`ETag` et sérialisation canonique : ordre des clés, normalisation des nombres. Le validateur fort sans colonne de version est retenu.
-- Traitement de `If-Match: *`.
-- `ETag` de collection : non retenu pour l’instant.
 - Politique `Cache-Control`.
+- `ETag` de collection : non retenu pour l’instant.
+- Traitement détaillé des en-têtes mal formés.
 
-L’ordre contractuel décrit plus haut est retenu. Le respect de cet ordre, y compris pour un corps invalide, reste à vérifier lors du raccordement HTTP ; les tests actuels ne le garantissent pas.
+L’ordre contractuel décrit plus haut est couvert par les tests du Service et les tests HTTP ciblés. Les routes restent fermées en `401` tant que JWT n’est pas raccordé.

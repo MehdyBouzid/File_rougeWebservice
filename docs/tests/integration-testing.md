@@ -18,7 +18,7 @@ Six fichiers préparent les scénarios. Ils contiennent uniquement des commentai
 | [alerts.int-spec.ts](../../backend/test/integration/alerts.int-spec.ts) | Création après dépassement, consultation et traitement des alertes. | [Alertes](../../openapi/alerts/alerts-contract.md) |
 | [consents.int-spec.ts](../../backend/test/integration/consents.int-spec.ts) | Consultation et retrait des consentements. | [Consentements](../../openapi/consents/consents-contract.md) |
 
-Les treize routes métier sont codées, mais fermées en `401` par un Guard tant que l’authentification (TP8) n’est pas raccordée. Les scénarios `it.todo` ne sont donc pas encore exécutables de bout en bout. Le cache HTTP et l’ETag des Seuils (TP6), les JSON encore ouverts et le périmètre du consentement restent à finaliser avant de valider les scénarios concernés. L’en-tête de chaque fichier signale des points ouverts à ne pas figer dans les assertions. Les TODO ne constituent pas des tests réussis.
+Les treize routes métier sont codées, mais fermées en `401` par un Guard tant que l’authentification (TP8) n’est pas raccordée. Les scénarios `it.todo` ne sont donc pas encore exécutables de bout en bout. Le cache HTTP et les ETag des Seuils sont implémentés ; les JSON encore ouverts et le périmètre du consentement restent à finaliser avant de valider les scénarios concernés. L’en-tête de chaque fichier signale des points ouverts à ne pas figer dans les assertions. Les TODO ne constituent pas des tests réussis.
 
 ### Autres tests de ce dossier
 

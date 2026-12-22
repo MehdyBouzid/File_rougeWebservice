@@ -3,6 +3,7 @@ collection:
     tags:
       - Seuils
     operationId: listPatientThresholds
+    deprecated: true
     summary: Consulter les seuils configurés pour surveiller les mesures d’un patient.
     description: |
       Scope soignant requis (403 sinon).
@@ -26,6 +27,7 @@ collection:
     tags:
       - Seuils
     operationId: createPatientThreshold
+    deprecated: true
     summary: Créer un seuil définissant les limites qui déclenchent des alertes pour les mesures d’un
       patient.
     description: |
@@ -66,6 +68,7 @@ item:
     tags:
       - Seuils
     operationId: getPatientThreshold
+    deprecated: true
     summary: Consulter un seuil d’un patient et obtenir son ETag pour une modification conditionnelle.
     description: |
       Scope soignant requis (403 sinon).
@@ -95,6 +98,7 @@ item:
     tags:
       - Seuils
     operationId: updatePatientThreshold
+    deprecated: true
     summary: Adapter les valeurs d’un seuil ou l’activer ou le désactiver pour ajuster la surveillance
       du patient.
     description: |
@@ -104,7 +108,7 @@ item:
       Le patient doit exister et être suivi par le soignant, avec un consentement ACTIF envers lui, et le seuil doit lui appartenir, y compris pour un seuil d’un autre patient ; sinon 404 (BOLA, en écriture). Le consentement est contrôlé dans la même transaction que la modification.
       If-Match est exigé : absent, 428 ; ne correspondant plus à l’état courant, 412.
       Ordre des contrôles : 401, 403, 404, 428, 412 (RFC 9110, les préconditions précèdent le traitement du contenu), puis 400 et 409.
-      Le backend devra vérifier l’ETag et écrire dans une même transaction.
+      Le Service vérifie l’ETag sur la ligne verrouillée et écrit dans la même transaction.
     x-caller: soignant
     security:
       - bearerAuth:

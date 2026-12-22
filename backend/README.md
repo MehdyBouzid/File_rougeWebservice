@@ -16,8 +16,8 @@ Cette section est la référence unique de l’état d’implémentation. Les [s
 - **Routes codées :** treize routes métier. Patients (2), Consentements (2), Seuils (4), Mesures (2) et Alertes (3), avec leurs Controllers.
 - **Fermées en `401` :** un Guard par ressource répond toujours `401` avec `WWW-Authenticate: Bearer`, car OAuth/JWT n’est pas raccordé. Remplacer les Guards par la vérification du JWT, qui fournit `request.user`, est le dernier prérequis avant d’ouvrir les routes.
 - **Contrôles d’accès :** l’identité du soignant est transmise au Service. Le suivi et un consentement actif sont exigés pour Patients, Seuils, la consultation des Mesures et les Alertes ; Consentements se limite au périmètre du patient connecté. La règle de consentement est partagée dans [consent-validity.ts](src/features/consents/consent-validity.ts).
-- **`If-Match` du PATCH d’un seuil (contrôle prévu au TP6) :** sans l’en-tête, le Service répond `428` ; avec l’en-tête, il refuse l’écriture par une erreur technique `501`, car la comparaison n’est pas raccordée.
-- **Reste à raccorder :** OAuth/JWT et les contrôles d’accès sur les routes ([TP S8](#tp-s8--authentification-et-autorisation)), cache HTTP et `ETag` des Seuils (TP6), durcissement (TP9) et scénarios d’intégration métier avec persistance.
+- **Cache HTTP des Seuils :** les réponses de détail portent un ETag fort ; `If-None-Match` renvoie `304` après le contrôle d’accès, et le PATCH vérifie `If-Match` sur le seuil verrouillé (`428` absent, `412` non correspondant).
+- **Reste à raccorder :** OAuth/JWT et les contrôles d’accès sur les routes ([TP S8](#tp-s8--authentification-et-autorisation)), durcissement (TP9) et scénarios d’intégration métier avec persistance.
 
 ## TP S8 — Authentification et autorisation
 
@@ -160,6 +160,24 @@ Les deux paramètres sont validés par la classe [PaginationQueryDto](src/common
 
 **Accès :** les routes paginées reçoivent l’identité du soignant du Guard. Le filtrage d’accès précède le comptage et la pagination.
 
+## Simuler des montres connectées
+
+Le script IoT Node.js envoie des lots conformes à `POST /measurements`. Il utilise les
+valeurs par défaut `patient-001`, `patient-002` et `patient-003`, trois montres et un
+envoi toutes les 60 secondes.
+
+```bash
+npm --prefix backend run iot:simulate -- --once
+npm --prefix backend run iot:simulate -- --count 5 --patients patient-001,patient-002
+```
+
+Utilisez `API_URL`, `PATIENT_IDS`, `WATCH_COUNT`, `IOT_INTERVAL_MS` ou
+`IOT_AUTHORIZATION` pour configurer le simulateur. Pour un envoi continu :
+
+```bash
+npm --prefix backend run iot:simulate
+```
+
 ## Enregistrement des entités
 
 Le [registre généré](src/persistence/feature-entities.generated.ts) alimente `TypeOrmModule.forFeature(...)` dans chaque ressource. Il enregistre neuf Entities : `PatientFollow`, `Patient`, `MeasurementBatch`, `Measurement`, `Threshold`, `AlertRecipient`, `Alert`, `Consent` et `Caregiver`. `PatientFollow` mappe la table de jointure `suivre` et `AlertRecipient` celle des destinataires d’alertes ; aucune des deux n’ajoute de ressource HTTP.
@@ -195,4 +213,4 @@ npm --prefix backend run build
 
 Les tests sont centralisés dans [test/](test/), selon l’[architecture backend](architecture-backend.md#organisation-des-fichiers). Consulter les [commandes de test](../docs/tests/test-commands.md) pour lancer les suites, cibler un fichier et connaître leurs prérequis et leurs limites.
 
-Le [guide d’intégration TP5](../docs/tests/integration-testing.md) explique quoi tester et comment isoler les données. [Schemathesis](../openapi/schemathesis/schemathesis.md) explique la vérification de conformité au contrat OpenAPI. Les tests d’intégration avec persistance se trouvent dans [test/integration](test/integration) ; le seul workflow CI présent est [schemathesis.yml](../.github/workflows/schemathesis.yml).
+Le [guide d’intégration TP5](../docs/tests/integration-testing.md) explique quoi tester et comment isoler les données. [Schemathesis](../openapi/schemathesis/schemathesis.md) explique la vérification de conformité au contrat OpenAPI. Les workflows CI actifs sont décrits dans [ci.yml](../.github/workflows/ci.yml) ; [schemathesis.yml](../.github/workflows/schemathesis.yml) reste un emplacement désactivé.

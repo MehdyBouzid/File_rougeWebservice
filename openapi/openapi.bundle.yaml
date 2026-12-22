@@ -7,6 +7,8 @@ info:
     Seuls les champs et contraintes documentés sont imposés ; les formats JSON non définis restent ouverts (voir x-pending-decisions).
     Les exemples d’erreur sont fictifs.
     Prism ne vérifie ni les autorisations, ni les signatures JWT, ni les scopes, ni les transactions, ni la détection des doublons.
+    Les opérations V1 sont dépréciées depuis le 3 décembre 2026 et leur arrêt est prévu le 3 juin 2027 ;
+    chaque réponse annonce son équivalent V2 dans l’en-tête Link.
   contact:
     name: Équipe Veillo
 servers:
@@ -33,6 +35,7 @@ paths:
       tags:
         - Mesures
       operationId: ingestMeasurements
+      deprecated: true
       summary: Enregistrer les mesures envoyées par les montres connectées pour assurer le suivi des patients.
       description: |
         Le simulateur transmet un lot pour le patient indiqué par patientId. Scope montre requis (403 sinon).
@@ -72,6 +75,7 @@ paths:
       tags:
         - Mesures
       operationId: listPatientMeasurements
+      deprecated: true
       summary: Récupérer les mesures d’un patient sur une période donnée pour suivre leur évolution.
       description: Scope soignant requis (403 sinon). Le patient doit exister, être suivi par le soignant et avoir donné un consentement valide ; sinon 404, sans distinguer les cas (BOLA).
       x-caller: soignant
@@ -100,6 +104,7 @@ paths:
       tags:
         - Patients
       operationId: listPatients
+      deprecated: true
       summary: Afficher les patients suivis par le soignant connecté.
       description: Scope soignant requis (403 sinon). La collection ne contient que les patients accessibles au soignant connecté ; un patient non suivi n’apparaît jamais. Un consentement actif du patient envers ce soignant est requis ; les patients sans consentement actif sont exclus avant pagination et comptage.
       x-caller: soignant
@@ -123,6 +128,7 @@ paths:
       tags:
         - Patients
       operationId: getPatient
+      deprecated: true
       summary: Consulter les informations d’un patient suivi.
       description: Scope soignant requis (403 sinon). Le patient doit exister et être suivi par le soignant ; sinon 404, sans distinguer les deux cas (BOLA). Un consentement actif du patient envers ce soignant est requis ; son absence, son expiration ou son retrait renvoie aussi 404.
       x-caller: soignant
@@ -145,6 +151,7 @@ paths:
       tags:
         - Alertes
       operationId: listAlerts
+      deprecated: true
       summary: Afficher les alertes des patients suivis, qu’elles soient actives ou déjà traitées.
       description: Scope soignant requis (403 sinon). La collection ne contient que les alertes accessibles au soignant connecté, quels que soient les filtres, car un filtre patientId sur un patient inexistant ou non accessible donne une liste vide en 200, jamais 403 ni 404. Le suivi du patient et un consentement actif sont requis ; les alertes qui ne remplissent pas ces conditions sont exclues.
       x-caller: soignant
@@ -172,6 +179,7 @@ paths:
       tags:
         - Alertes
       operationId: getAlert
+      deprecated: true
       summary: Consulter les détails d’une alerte pour identifier le patient concerné et la mesure qui l’a déclenchée.
       description: Scope soignant requis (403 sinon). L’alerte doit exister, concerner un patient suivi par le soignant et être couverte par un consentement valide ; sinon 404, sans distinguer les cas (BOLA).
       x-caller: soignant
@@ -193,6 +201,7 @@ paths:
       tags:
         - Alertes
       operationId: acknowledgeAlert
+      deprecated: true
       summary: Marquer une alerte comme traitée après sa prise en charge par le soignant.
       description: Seule la transition ACTIVE vers TRAITEE est prévue, sans réactivation. Les alertes traitées sont conservées dans l’historique. Scope soignant requis (403 sinon). L’alerte doit exister, concerner un patient suivi et être couverte par un consentement actif ; sinon 404 (BOLA, en écriture comme en lecture).
       x-caller: soignant
@@ -229,6 +238,7 @@ paths:
       tags:
         - Consentements
       operationId: listMyConsents
+      deprecated: true
       summary: Consulter les consentements donnés par le patient connecté.
       description: Scope patient requis (403 sinon). Les consentements sont ceux du patient identifié par son authentification ; la collection ne contient jamais ceux d’un autre patient.
       x-caller: patient
@@ -247,6 +257,7 @@ paths:
       tags:
         - Consentements
       operationId: withdrawConsent
+      deprecated: true
       summary: Retirer un consentement précédemment donné pour mettre fin aux accès concernés.
       description: |
         Le retrait conserve le consentement, sa trace et l’historique des données ; il empêche les accès futurs concernés.
@@ -272,6 +283,7 @@ paths:
       tags:
         - Seuils
       operationId: listPatientThresholds
+      deprecated: true
       summary: Consulter les seuils configurés pour surveiller les mesures d’un patient.
       description: |
         Scope soignant requis (403 sinon).
@@ -295,6 +307,7 @@ paths:
       tags:
         - Seuils
       operationId: createPatientThreshold
+      deprecated: true
       summary: Créer un seuil définissant les limites qui déclenchent des alertes pour les mesures d’un patient.
       description: |
         Un seul seuil actif est autorisé par patient et type de mesure ; le nouveau seuil est actif.
@@ -334,6 +347,7 @@ paths:
       tags:
         - Seuils
       operationId: getPatientThreshold
+      deprecated: true
       summary: Consulter un seuil d’un patient et obtenir son ETag pour une modification conditionnelle.
       description: |
         Scope soignant requis (403 sinon).
@@ -363,6 +377,7 @@ paths:
       tags:
         - Seuils
       operationId: updatePatientThreshold
+      deprecated: true
       summary: Adapter les valeurs d’un seuil ou l’activer ou le désactiver pour ajuster la surveillance du patient.
       description: |
         Un seul seuil actif est autorisé par patient et type de mesure. La désactivation conserve le seuil.
@@ -371,7 +386,7 @@ paths:
         Le patient doit exister et être suivi par le soignant, avec un consentement ACTIF envers lui, et le seuil doit lui appartenir, y compris pour un seuil d’un autre patient ; sinon 404 (BOLA, en écriture). Le consentement est contrôlé dans la même transaction que la modification.
         If-Match est exigé : absent, 428 ; ne correspondant plus à l’état courant, 412.
         Ordre des contrôles : 401, 403, 404, 428, 412 (RFC 9110, les préconditions précèdent le traitement du contenu), puis 400 et 409.
-        Le backend devra vérifier l’ETag et écrire dans une même transaction.
+        Le Service vérifie l’ETag sur la ligne verrouillée et écrit dans la même transaction.
       x-caller: soignant
       security:
         - bearerAuth:
@@ -745,11 +760,11 @@ components:
               $ref: '#/components/examples/PreconditionRequired'
   headers:
     ETag:
-      description: Validateur fort de la représentation du seuil, calculé par le backend à partir de sa représentation complète. Valeur opaque entre guillemets, à renvoyer telle quelle dans If-Match ou If-None-Match ; le client ne doit pas l’interpréter.
+      description: Validateur fort SHA-256 de la représentation JSON complète du seuil. Valeur opaque entre guillemets, à renvoyer telle quelle dans If-Match ou If-None-Match ; le client ne doit pas l’interpréter.
       required: true
       schema:
         type: string
-      example: '"4b1f0c9e7a3d2e58"'
+      example: '"6498ba75f75d90c189ed5a2bd563d4e58aa21e98d3773ce4e74a5b0f1ac18fd1"'
   examples:
     BadRequest:
       summary: Réponse d’erreur illustrative
@@ -908,18 +923,18 @@ components:
       name: If-Match
       in: header
       required: false
-      description: ETag du seuil lu précédemment. Exigé par le backend ; son absence donne 428 et une valeur qui ne correspond plus à l’état courant donne 412. Déclaré facultatif ici pour que 428 reste atteignable, sinon un outil de validation rejetterait la requête avant le backend.
+      description: ETag fort du seuil lu précédemment. Exigé par le backend ; son absence donne 428 et un tag faible, périmé ou mal formé donne 412. Une liste de tags forts ou * est acceptée. Déclaré facultatif ici pour que 428 reste atteignable, sinon un outil de validation rejetterait la requête avant le backend.
       schema:
         type: string
-      example: '"4b1f0c9e7a3d2e58"'
+      example: '"6498ba75f75d90c189ed5a2bd563d4e58aa21e98d3773ce4e74a5b0f1ac18fd1"'
     ifNoneMatch:
       name: If-None-Match
       in: header
       required: false
-      description: ETag déjà détenu par le client. S’il correspond à l’état courant, la réponse est 304 sans corps (comparaison faible, RFC 9110).
+      description: ETag déjà détenu par le client. Un tag correspondant, même faible, une liste correspondante ou * donne 304 sans corps (comparaison faible, RFC 9110). Un tag mal formé ne correspond pas.
       schema:
         type: string
-      example: '"4b1f0c9e7a3d2e58"'
+      example: '"6498ba75f75d90c189ed5a2bd563d4e58aa21e98d3773ce4e74a5b0f1ac18fd1"'
     startDate:
       name: startDate
       in: query
@@ -1368,8 +1383,9 @@ x-pending-decisions:
   - 'Formats JSON et identifiants non encore définis dans les schémas : non contraints tant que non validés. Patient et la liste des Seuils ont leurs représentations validées.'
   - Consentements — modalités de renouvellement après retrait. Les dates UTC ou null, les états ACTIF/INACTIF, leur calcul et le retrait répété en 204 sont validés.
   - Unités des mesures, éventuelles validations métier supplémentaires, bornes de période et corps de réponses définitifs. Les entiers, bornes numériques, propriétés obligatoires et refus des propriétés inconnues des mesures sont validés.
-  - 'Seuils — ETag fort calculé sans colonne de version : algorithme exact, sérialisation canonique et gestion de If-Match: * à valider. ETag sur la collection des seuils non retenu.'
+  - Identification du simulateur et rattachement montre-patient pour patientId.
   - Sécurité — bearerAuth et RS256 sont retenus ; le fournisseur d’identité et le flux OAuth (authorizationCode avec PKCE, clientCredentials) restent à valider. Aucun schéma oauth2 n’est déclaré.
+  - 'Périmètre du consentement encore ouvert pour GET /alerts et PATCH /alerts/{alertId}. Le contrôle est validé pour les lectures Patients et les quatre opérations Seuils ; absence de consentement actif : 404 en accès direct, exclusion des patients de leur collection.'
   - Corps JSON de confirmation du lot et URI canonique dans Location ; pas de nouvelle route inventée.
   - 'Propositions à confirmer pour les alertes : valeurSeuil est la borne minimale ou maximale réellement franchie ; horodatage est la date de création de l’alerte.'
   - 'Acquittement individuel et minimum de destinataires des alertes. Leur éligibilité est validée : suivi du patient et consentement actif obligatoires.'
