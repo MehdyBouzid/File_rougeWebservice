@@ -230,3 +230,14 @@ Faire évoluer l’API sans casser les clients existants, optimiser les échange
 - [Guide d’implémentation du cache](backend/src/common/cache/cache-implementation.md) : fichiers à compléter, tests et raccordement aux Controllers et Services.
 - [Gestion des ETag](backend/src/common/cache/etag.util.ts) : génération et comparaison des ETag, à implémenter.
 - [Commandes de test](docs/tests/test-commands.md) : commandes et prérequis pour exécuter les tests.
+
+## 11. TP8 — Authentification et autorisation
+
+Vérifier l’identité des appelants et limiter leurs accès : l’API valide des jetons JWT signés en RS256 et n’en émet aucun (Resource Server). La conception est validée et le contrat OpenAPI reste à finaliser ; la vérification des jetons et les contrôles d’autorisation restent à implémenter.
+
+- [Conception de la sécurité](docs/design.md#7-sécurité) : choix OAuth 2.0 et JWT, vérification du jeton, refus `401`/`403`/`404` et matrice des permissions.
+- [Identité d’authentification](docs/design.md#identité-dauthentification) : résolution de l’identité métier à partir du claim `sub` par la table technique `identite_authentification`.
+- [Règles d’accès communes](docs/api.md#règles-daccès-communes) : scope unique, résolution de l’identité et comportement attendu de l’API.
+- [Schéma de sécurité OpenAPI](openapi/security/components/security.yaml) : `bearerAuth`, scopes et claims attendus.
+- [Réponses d’erreur partagées](openapi/common/components/responses/responses.yaml) : `401` et `403` avec leurs en-têtes `WWW-Authenticate`.
+- [Suivi de l’implémentation](backend/README.md#tp-s8--authentification-et-autorisation) : conception validée et reste à réaliser.

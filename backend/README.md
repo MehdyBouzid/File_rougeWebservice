@@ -17,7 +17,27 @@ Cette section est la référence unique de l’état d’implémentation. Les [s
 - **Fermées en `401` :** un Guard par ressource répond toujours `401` avec `WWW-Authenticate: Bearer`, car OAuth/JWT n’est pas raccordé. Remplacer les Guards par la vérification du JWT, qui fournit `request.user`, est le dernier prérequis avant d’ouvrir les routes.
 - **Contrôles d’accès :** l’identité du soignant est transmise au Service. Le suivi et un consentement actif sont exigés pour Patients, Seuils, la consultation des Mesures et les Alertes ; Consentements se limite au périmètre du patient connecté. La règle de consentement est partagée dans [consent-validity.ts](src/features/consents/consent-validity.ts).
 - **`If-Match` du PATCH d’un seuil (contrôle prévu au TP6) :** sans l’en-tête, le Service répond `428` ; avec l’en-tête, il refuse l’écriture par une erreur technique `501`, car la comparaison n’est pas raccordée.
-- **Reste à raccorder :** OAuth/JWT et les contrôles d’accès sur les routes, cache HTTP et `ETag` des Seuils (TP6), durcissement (TP9) et scénarios d’intégration métier avec persistance.
+- **Reste à raccorder :** OAuth/JWT et les contrôles d’accès sur les routes ([TP S8](#tp-s8--authentification-et-autorisation)), cache HTTP et `ETag` des Seuils (TP6), durcissement (TP9) et scénarios d’intégration métier avec persistance.
+
+## TP S8 — Authentification et autorisation
+
+L’API joue le rôle de Resource Server : elle vérifie les jetons et n’en émet aucun. La [conception](../docs/design.md#7-sécurité) détaille le mécanisme, le [contrat](../docs/api.md#règles-daccès-communes) décrit le comportement attendu.
+
+**Conception validée :**
+
+- **Jeton :** JWT signé en RS256, avec le schéma de sécurité `bearerAuth` ([security.yaml](../openapi/security/components/security.yaml)).
+- **Scope :** un seul par jeton, parmi `montre`, `patient` et `soignant`.
+- **Identité :** le claim `sub` donne l’identité métier par la table technique `identite_authentification` ([conception](../docs/design.md#identité-dauthentification)).
+- **Droits :** la [matrice des permissions](../docs/design.md#matrice-rôles--actions) précède les contrôles d’objet et de consentement.
+
+**Reste à réaliser :**
+
+- Finalisation et validation du contrat OpenAPI.
+- Installation de `jose` dans `backend/`.
+- Migration et Entity `identite_authentification` à créer.
+- Vérification des JWT et des claims, en remplacement des Guards qui répondent `401`.
+- Contrôles d’autorisation sur les routes.
+- Tests de sécurité et intégration CI.
 
 ## Environnement technique
 

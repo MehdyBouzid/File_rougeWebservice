@@ -334,7 +334,8 @@ L’identité d’authentification est séparée de l’identité métier. Une t
 - **Un seul émetteur JWT (hypothèse actuelle) :** `sub` suffit à identifier l’appelant parce que l’API n’accepte qu’un `iss`. Accepter un second émetteur imposerait de revoir cette clé.
 - **Trois types :** `MONTRE` et `PATIENT` désignent un patient, `SOIGNANT` désigne un soignant. Une montre est rattachée à un seul patient.
 - **Vérification à chaque requête :** après le jeton, l’API relit l’association en base. La supprimer coupe l’accès dès la requête suivante, même si le jeton n’a pas expiré.
-- **Droits :** le claim `scope` porte `montre`, `patient` ou `soignant`. Sa cohérence avec le type enregistré en base est vérifiée à chaque requête.
+- **Droits :** le claim `scope` porte exactement une valeur parmi `montre`, `patient` et `soignant`. Sa cohérence avec le type enregistré en base est vérifiée à chaque requête.
+- **Scope unique :** les trois types de clients ont des responsabilités distinctes et aucun flux métier actuel ne demande de cumuler plusieurs scopes. Ce choix respecte KISS, YAGNI et le moindre privilège.
 - **Refus :** `sub` sans association → `401` ; type incompatible avec le scope exigé par l’opération → `403`. Les contrôles d’objet et de consentement viennent ensuite.
 - **Ingestion :** `patientId` désigne la cible. S’il diffère du patient associé à la montre → `404`.
 
