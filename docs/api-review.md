@@ -1,6 +1,6 @@
 # Revue des réponses HTTP — Veillo
 
-Ce document justifie les statuts et les en-têtes retenus. Les [parcours API](api.md) donnent la vue d’ensemble ; les guides par ressource expliquent les JSON. Les [YAML OpenAPI](../openapi/openapi.yaml) restent la référence contractuelle.
+Justification des statuts et des en-têtes retenus. Les [parcours API](api.md) donnent la vue d’ensemble ; les guides par ressource expliquent les JSON. Les [YAML OpenAPI](../openapi/openapi.yaml) restent la référence contractuelle.
 
 ## Règles HTTP communes
 
@@ -8,17 +8,17 @@ Ce document justifie les statuts et les en-têtes retenus. Les [parcours API](ap
 
 Les 13 opérations déclarent `401` et `403` :
 
-- **`401`** : authentification absente ou invalide. `WWW-Authenticate` est obligatoire ; l’exemple commun vaut `Bearer`. Les paramètres du challenge restent à préciser avec OAuth.
+- **`401`** : authentification absente ou invalide. `WWW-Authenticate` est obligatoire sur `401` et `403`, selon les [réponses de refus](design.md#réponses-de-refus-rfc-6750).
 - **`403`** : appelant authentifié, mais rôle ou scope insuffisant pour l’opération (BFLA). Ce code ne traduit pas l’appartenance d’un objet.
 - **`404`** : objet inexistant ou hors du périmètre autorisé (BOLA), en lecture comme en écriture. Les causes ne sont pas distinguables.
 
-Les scopes sont distincts pour montre, patient et soignant. Un soignant n’accède qu’à ses patients ; un patient ne gère que ses consentements.
+Un soignant n’accède qu’à ses patients ; un patient ne gère que ses consentements. Les scopes sont distincts pour montre, patient et soignant.
 
-Le consentement est vérifié à chaque accès concerné. Là où il est exigé, son absence ou son retrait donne `404` en accès direct ou exclut l’objet d’une collection. Son [périmètre par opération](design.md#périmètre-du-contrôle-du-consentement) reste à harmoniser.
+Le consentement est vérifié à chaque accès concerné, selon le [périmètre par opération](design.md#périmètre-du-contrôle-du-consentement). Son absence ou son retrait donne `404` en accès direct ou exclut l’objet d’une collection.
 
 ### Collections et validation
 
-Les collections ne retournent que les objets accessibles, indépendamment des filtres. Sur Patients et Alertes, un filtre hors périmètre donne une liste vide en `200`.
+Les collections ne retournent que les objets accessibles, indépendamment des filtres. Sur Alertes, un filtre hors périmètre donne une liste vide en `200` ; `GET /patients` n’accepte que `page` et `size`.
 
 La pagination documentée utilise `page=0` et `size=50` par défaut, avec `size` compris entre `1` et `100`. Les patients, mesures et alertes partagent la même [structure de réponse](design.md#pagination-des-collections). Les listes des consentements et des seuils utilisent `items` sans pagination.
 
@@ -54,7 +54,7 @@ Prism simule le contrat ; ses réponses forcées ne prouvent pas les règles mé
 
 Le backend possède un [filtre RFC 9457](../backend/README.md#erreurs-http) et une [validation OpenAPI des réponses](../backend/README.md#validation-openapi-des-réponses). Ces mécanismes ne fournissent ni OAuth/JWT ni les contrôles d’accès métier.
 
-Les sections suivantes décrivent les comportements attendus. L’[état du backend](../backend/README.md) distingue ce qui est codé et ce qui reste à raccorder.
+Les sections suivantes décrivent les comportements attendus ; l’[état du backend](../backend/README.md) distingue le codé du reste à raccorder.
 
 ## `POST /measurements`
 
@@ -63,7 +63,7 @@ Les sections suivantes décrivent les comportements attendus. L’[état du back
 - `404` : patient inexistant ou non autorisé pour l’émetteur.
 - `409` : `batchId` déjà enregistré, contenu identique ou différent ; aucune mesure supplémentaire.
 
-Les `401/403` concernent ici l’émetteur et son scope montre. Le [guide Mesures](../openapi/measurements/measurements-contract.md#4-réponses-http-prévues) précise les champs requis et les décisions restantes : identité, rattachement, identifiants, unités, bornes, stockage, corps du `201` et URI de `Location`.
+Les `401/403` concernent ici l’émetteur et son scope montre. Le [guide Mesures](../openapi/measurements/measurements-contract.md#4-réponses-http-prévues) précise les champs requis et les décisions restantes : identifiants, unités, bornes, stockage, corps du `201` et URI de `Location`.
 
 ## `GET /patients/{patientId}/measurements`
 
@@ -93,7 +93,7 @@ Les `401/403` concernent le soignant. L’absence de consentement actif donne é
 - `400` : filtres ou pagination invalides.
 - Filtre `patientId` inexistant ou inaccessible : liste vide en `200`, sans élargissement des droits.
 
-Les `401/403` concernent le soignant. Le consentement de cette liste reste ouvert : voir le [guide Alertes](../openapi/alerts/alerts-contract.md#lister-les-alertes).
+Les `401/403` concernent le soignant. Le suivi et un consentement actif sont requis, les autres alertes sont exclues : voir le [guide Alertes](../openapi/alerts/alerts-contract.md#lister-les-alertes).
 
 ## `GET /alerts/{alertId}`
 
@@ -109,7 +109,7 @@ Les `401/403` concernent le soignant. Le [détail](../openapi/alerts/alerts-cont
 - `404` : alerte inexistante ou patient non suivi.
 - `409` : alerte déjà traitée ou transition interdite, y compris lors d’un nouvel appel.
 
-Les `401/403` concernent le soignant. La frontière `400/409` et le consentement restent à préciser. Le statut commun de l’alerte ne définit pas d’acquittement individuel ; aucune réactivation n’est prévue. Voir les [points ouverts](../openapi/alerts/alerts-contract.md#points-à-valider).
+Les `401/403` concernent le soignant. Le suivi et un consentement actif sont requis, sinon `404`. La frontière `400/409` reste à préciser. Le statut commun de l’alerte ne définit pas d’acquittement individuel ; aucune réactivation n’est prévue. Voir les [points ouverts](../openapi/alerts/alerts-contract.md#points-à-valider).
 
 ## `GET /patients/me/consents`
 

@@ -2,7 +2,9 @@
 
 Une alerte signale le dépassement d’un seuil applicable. Elle est liée à une mesure et à un seuil **du même patient** ; une mesure peut déclencher plusieurs alertes.
 
-Ce guide décrit les échanges attendus. Sources : [opérations alertes](paths/alerts.yaml), [schémas JSON](components/schemas/schemas.yaml) et [règles métier](../../docs/design.md#6-règles-métier). Le [guide backend](../../backend/README.md) distingue les routes codées des contrôles restant à raccorder. Les trois routes sont codées mais fermées en `401` par un Guard tant que JWT n’est pas raccordé ; elles exigent le suivi et un consentement actif.
+Ce guide décrit les échanges attendus. Sources : [opérations alertes](paths/alerts.yaml), [schémas JSON](components/schemas/schemas.yaml) et [règles métier](../../docs/design.md#6-règles-métier).
+
+Les trois routes exigent le suivi et un consentement actif. État d’implémentation : [Routes et traitements présents](../../backend/README.md#routes-et-traitements-présents).
 
 ```text
 dépassement → alerte ACTIVE → notification générique au soignant concerné
@@ -14,7 +16,7 @@ Une alerte traitée est conservée et ne peut pas être réactivée.
 
 ## Accès et formats
 
-Les trois opérations exigent le scope soignant et le suivi du patient. Le détail exige aussi un consentement valide ; son contrôle reste ouvert pour la liste et le PATCH.
+Les trois opérations exigent le scope soignant, le suivi du patient et un consentement actif de ce patient. Sans consentement actif, les alertes sont exclues de la liste et l’accès individuel donne `404`.
 
 Les succès utilisent `application/json` et les erreurs `application/problem+json`. Les identifiants des exemples sont fictifs et ne fixent pas leur format.
 
@@ -32,8 +34,7 @@ Tous les paramètres sont facultatifs :
 - `patientId` : patient à filtrer.
 - `status` : `ACTIVE` ou `TRAITEE`. Le filtre s’appelle `status`, le champ JSON `statut`.
 - `startDate` et `endDate` : période.
-- `page` : entier à partir de `0`, défaut `0`.
-- `size` : entier de `1` à `100`, défaut `50` ; sinon, `400`.
+- `page` et `size` : [règles de pagination](../../docs/design.md#pagination-des-collections) ; une valeur hors bornes donne `400`.
 
 **Un élément `AlertSummary` :**
 
@@ -116,7 +117,7 @@ Content-Type: application/json
 {"statut":"TRAITEE"}
 ```
 
-`AlertUpdate` exige `statut` avec la seule valeur `TRAITEE`. Le soignant doit suivre le patient ; le contrôle du consentement pour cette action reste à valider.
+`AlertUpdate` exige `statut` avec la seule valeur `TRAITEE`. Le soignant doit suivre le patient et disposer d’un consentement actif ; sinon `404`.
 
 La réponse `200` reprend `AlertDetail` avec `statut: TRAITEE`. Le contrat modifie l’état commun de l’alerte, pas un état par soignant.
 
@@ -142,9 +143,6 @@ Le webhook signé demandé par le sujet reste à définir, ainsi que son articul
 - Interprétation de `valeurSeuil` et de `horodatage`, unités et bornes numériques.
 - Types d’identifiants et format des filtres de période.
 - Frontière entre statut invalide (`400`) et transition interdite (`409`).
-- Consentement sur la liste et le PATCH : s’il est exigé, son absence exclut l’alerte de la liste ou donne `404` en accès direct.
 - Acquittement individuel : aucun état par soignant n’est défini dans le contrat actuel.
 - Nombre minimal de destinataires : `RECEVOIR` en autorise zéro ; ce minimum métier reste à confirmer.
 - Modalités [OAuth/JWT](../security/components/security.yaml).
-
-**Écart à arbitrer :** le PATCH renvoie le même détail que le GET protégé, alors que son contrôle du consentement reste ouvert. Voir la [conception](../../docs/design.md#périmètre-du-contrôle-du-consentement) ; aucun droit n’est changé dans ce guide.

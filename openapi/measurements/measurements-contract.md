@@ -2,7 +2,9 @@
 
 Le simulateur d’Egor envoie des relevés fictifs par lots. Le soignant les consulte pour suivre l’évolution de ses patients.
 
-Ce guide décrit le contrat attendu. Sources : [opérations mesures](paths/measurements.yaml) et [schémas JSON](components/schemas/schemas.yaml). Le [guide backend](../../backend/README.md) précise le code présent, les écarts avec OpenAPI et les contrôles restant à raccorder. Les deux routes sont codées mais fermées en `401` par un Guard tant que JWT n’est pas raccordé ; la consultation exige le suivi et un consentement actif.
+Ce guide décrit le contrat attendu. Sources : [opérations mesures](paths/measurements.yaml) et [schémas JSON](components/schemas/schemas.yaml).
+
+La consultation exige le suivi et un consentement actif. État d’implémentation : [Routes et traitements présents](../../backend/README.md#routes-et-traitements-présents).
 
 ```text
 simulateur → POST /measurements → lot enregistré → évaluation des seuils → alertes
@@ -66,7 +68,7 @@ Les champs obligatoires refusent `null`. Les propriétés inconnues sont rejeté
 
 L’ingestion exige un émetteur authentifié, le scope montre et l’autorisation d’envoyer des mesures pour le patient indiqué. **Connaître `patientId` ne donne aucun droit.**
 
-OAuth 2.0/JWT et des scopes distincts pour montre, patient et soignant sont retenus. Les noms de scopes sont provisoires ; le mécanisme de rattachement entre émetteur et patient reste à définir.
+OAuth 2.0/JWT et des scopes distincts pour montre, patient et soignant sont retenus, avec les valeurs `montre`, `patient` et `soignant` dans le claim `scope`. La montre est rattachée à un seul patient par son [identité d’authentification](../../docs/design.md#identité-dauthentification) ; un autre `patientId` donne `404`. La collecte n’exige aucun consentement : celui-ci porte sur l’accès du soignant aux données.
 
 ## 4. Réponses HTTP prévues
 
@@ -92,8 +94,7 @@ Authorization: Bearer <jeton>
 
 - `patientId` : identifiant dans le chemin.
 - `startDate` et `endDate` : filtres de période facultatifs.
-- `page` : entier à partir de `0`, défaut `0`.
-- `size` : entier de `1` à `100`, défaut `50` ; sinon, `400`.
+- `page` et `size` : [règles de pagination](../../docs/design.md#pagination-des-collections) ; une valeur hors bornes donne `400`.
 
 La réponse `MeasurementPage` suit la [pagination commune](../../docs/design.md#pagination-des-collections) : `items` (relevés), `page`, `size`, `totalItems`, `totalPages` et `links`. Les liens conservent `startDate` et `endDate`. Les relevés sont [triés](../../docs/design.md#tri-des-collections-paginées) du plus récent au plus ancien, puis par identifiant de mesure croissant.
 
@@ -110,5 +111,5 @@ La réponse `MeasurementPage` suit la [pagination commune](../../docs/design.md#
 - Formats des identifiants non encore fixés, unités et éventuelles contraintes métier supplémentaires. Les types et bornes numériques ci-dessus sont validés.
 - Corps de confirmation du `201` et valeur de `Location`.
 - Stockage des lots et garanties entre persistance, seuils et alertes : voir la [conception](../../docs/design.md#contrats-techniques).
-- Fournisseur et flux OAuth, noms définitifs des scopes, identification du simulateur et rattachement au patient.
+- Fournisseur et flux OAuth.
 - Format et bornes des filtres de dates et période par défaut.

@@ -31,7 +31,7 @@ paths:
       operationId: ingestMeasurements
       deprecated: true
       summary: Enregistrer les mesures envoyées par les montres connectées pour assurer le suivi des patients.
-      description: Le simulateur transmet un lot pour le patient indiqué par patientId ; Scope montre requis (403 sinon). Si le patient est inexistant ou n’est pas rattaché à l’émetteur authentifié, la réponse est 404 (BOLA en écriture) ; patientId seul n’autorise pas l’envoi. Un relevé invalide entraîne le rejet complet du lot ; l’enregistrement est atomique. Tout batchId existant entraîne 409, contenu identique ou différent. L’évaluation des seuils suit l’enregistrement dans le parcours décrit ; l’ordre technique et ses garanties restent à valider.
+      description: Le simulateur transmet un lot pour le patient indiqué par patientId ; Scope montre requis (403 sinon). La montre est rattachée à un seul patient ; si patientId désigne un patient inexistant ou un autre patient, la réponse est 404 (BOLA en écriture) ; patientId seul n’autorise pas l’envoi. La collecte n’exige aucun consentement, qui porte sur l’accès du soignant aux données. Un relevé invalide entraîne le rejet complet du lot ; l’enregistrement est atomique. Tout batchId existant entraîne 409, contenu identique ou différent. L’évaluation des seuils suit l’enregistrement dans le parcours décrit ; l’ordre technique et ses garanties restent à valider.
       x-caller: simulateur
       security:
         - bearerAuth:
@@ -141,7 +141,7 @@ paths:
       operationId: listAlerts
       deprecated: true
       summary: Afficher les alertes des patients suivis, qu’elles soient actives ou déjà traitées.
-      description: Scope soignant requis (403 sinon). La collection ne contient que les alertes accessibles au soignant connecté, quels que soient les filtres, car un filtre patientId sur un patient inexistant ou non accessible donne une liste vide en 200, jamais 403 ni 404. Le contrôle du consentement reste à valider ; s’il est retenu, les alertes sans consentement valide sont aussi exclues.
+      description: Scope soignant requis (403 sinon). La collection ne contient que les alertes accessibles au soignant connecté, quels que soient les filtres, car un filtre patientId sur un patient inexistant ou non accessible donne une liste vide en 200, jamais 403 ni 404. Le suivi du patient et un consentement actif sont requis ; les alertes qui ne remplissent pas ces conditions sont exclues.
       x-caller: soignant
       security:
         - bearerAuth:
@@ -191,7 +191,7 @@ paths:
       operationId: acknowledgeAlert
       deprecated: true
       summary: Marquer une alerte comme traitée après sa prise en charge par le soignant.
-      description: Seule la transition ACTIVE vers TRAITEE est prévue, sans réactivation. Les alertes traitées sont conservées dans l’historique. Scope soignant requis (403 sinon). L’alerte doit exister et concerner un patient suivi ; sinon 404 (BOLA, en écriture comme en lecture). Le contrôle du consentement reste à valider ; s’il est retenu, son absence renvoie aussi 404.
+      description: Seule la transition ACTIVE vers TRAITEE est prévue, sans réactivation. Les alertes traitées sont conservées dans l’historique. Scope soignant requis (403 sinon). L’alerte doit exister, concerner un patient suivi et être couverte par un consentement actif ; sinon 404 (BOLA, en écriture comme en lecture).
       x-caller: soignant
       security:
         - bearerAuth:
@@ -392,7 +392,7 @@ paths:
 components:
   responses:
     Unauthorized:
-      description: Authentification absente ou invalide ; aucun appelant authentifié ne peut être établi.
+      description: Authentification absente ou invalide ; aucun appelant authentifié ne peut être établi. Couvre notamment l’en-tête Bearer absent et le jeton malformé, non signé, signé par une autre clé, expiré ou destiné à un autre émetteur ou à une autre audience. Toute erreur de vérification donne 401, jamais 500. Un jeton valide dont le sub n’est associé à aucune identité donne aussi 401.
       content:
         application/problem+json:
           schema:
@@ -402,13 +402,20 @@ components:
               $ref: '#/components/examples/Unauthorized'
       headers:
         WWW-Authenticate:
-          description: Challenge Bearer ; détails à préciser avec le fournisseur OAuth.
+          description: Challenge Bearer (RFC 6750). Sans jeton, aucun code d’erreur ; jeton présenté mais refusé, error="invalid_token", quelle qu’en soit la cause. Aucune autre information n’est ajoutée.
           required: true
           schema:
             type: string
-          example: Bearer
+            enum:
+              - Bearer
+              - Bearer error="invalid_token"
+          examples:
+            jetonAbsent:
+              value: Bearer
+            jetonInvalide:
+              value: Bearer error="invalid_token"
     Forbidden:
-      description: Appelant authentifié dont le rôle ou les scopes ne permettent pas cette opération (BFLA), par exemple un jeton de montre ou de patient sur une opération réservée aux soignants. Ce code ne traduit jamais l’appartenance d’un objet, car un objet hors du périmètre de l’appelant renvoie 404.
+      description: Appelant authentifié dont le rôle ou les scopes ne permettent pas cette opération (BFLA), par exemple un jeton de montre ou de patient sur une opération réservée aux soignants, ou dont le type d’identité est incompatible avec le scope exigé. Ce code ne traduit jamais l’appartenance d’un objet, car un objet hors du périmètre de l’appelant renvoie 404.
       content:
         application/problem+json:
           schema:
@@ -416,8 +423,17 @@ components:
           examples:
             erreur:
               $ref: '#/components/examples/Forbidden'
+      headers:
+        WWW-Authenticate:
+          description: Challenge Bearer (RFC 6750) signalant des droits insuffisants, sans préciser lesquels.
+          required: true
+          schema:
+            type: string
+            enum:
+              - Bearer error="insufficient_scope"
+          example: Bearer error="insufficient_scope"
     PatientNotFound:
-      description: Patient inexistant ou hors du périmètre autorisé de l’appelant (BOLA), notamment s’il n’est pas suivi par le soignant ou si le consentement valide exigé est absent ou retiré. Les cas ne sont pas distinguables dans la réponse.
+      description: Patient inexistant ou hors du périmètre autorisé de l’appelant (BOLA), notamment s’il n’est pas suivi par le soignant ou si le consentement valide exigé est absent ou retiré, ou, à l’ingestion, s’il n’est pas le patient rattaché à la montre. Les cas ne sont pas distinguables dans la réponse.
       content:
         application/problem+json:
           schema:
@@ -503,7 +519,7 @@ components:
           schema:
             $ref: '#/components/schemas/Patient'
     listAlerts200:
-      description: Les alertes des patients suivis sont récupérées selon les filtres et la pagination demandés. Chaque élément de items est décrit par AlertSummary.
+      description: Les alertes des patients suivis ayant un consentement actif sont récupérées selon les filtres et la pagination demandés. Chaque élément de items est décrit par AlertSummary.
       content:
         application/json:
           schema:
@@ -562,7 +578,7 @@ components:
     withdrawConsent204:
       description: Le retrait du consentement appartenant au patient connecté est enregistré ; la réponse ne contient pas de corps.
     withdrawConsent404:
-      description: Le consentement demandé est introuvable.
+      description: Consentement inexistant ou appartenant à un autre patient (BOLA). Les deux cas ne sont pas distinguables dans la réponse.
       content:
         application/problem+json:
           schema:
@@ -661,7 +677,7 @@ components:
             erreur:
               $ref: '#/components/examples/BadRequest'
     updatePatientThreshold404:
-      description: Le patient ou le seuil demandé est introuvable.
+      description: Patient ou seuil inexistant, ou hors du périmètre autorisé de l’appelant (BOLA), à savoir patient non suivi, seuil d’un autre patient ou consentement ACTIF absent, expiré ou retiré. Les cas ne sont pas distinguables dans la réponse.
       content:
         application/problem+json:
           schema:
@@ -815,7 +831,7 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: Jeton d’accès JWT obtenu avec OAuth 2.0. Trois types de clients ont des scopes distincts, indiqués par opération dans `security` (rôles du schéma Bearer, au sens d’OpenAPI 3.1) ; `montre` (simulateur, envoi des mesures), `patient` (consentements du patient connecté) et `soignant` (patients, mesures, alertes et seuils). 401 si le jeton est absent ou invalide ; 403 si son scope ne couvre pas l’opération (BFLA) ; 404 si l’objet est inexistant ou hors du périmètre de l’appelant (BOLA). Un scope donne le droit d’appeler l’opération, pas l’accès à un patient précis. Les noms des scopes sont provisoires ; leur granularité, le fournisseur, le flux OAuth et le lien avec les entités métier restent à valider. Aucun flux OAuth n’est déclaré. Prism ne vérifie ni les signatures JWT, ni les scopes, ni les droits métier.
+      description: Jeton d’accès JWT obtenu avec OAuth 2.0. L’API est un serveur de ressources, qui vérifie les jetons et n’en émet aucun ; il n’existe aucune route d’émission. Toutes les opérations exigent un jeton, aucune route publique n’est déclarée. La signature est vérifiée avec la clé publique (JWKS), selon l’algorithme asymétrique RS256 imposé côté serveur et jamais lu dans le jeton ; l’algorithme none est refusé. Les claims exp, iss et aud sont vérifiés, l’audience désignant cette API. L’identité (sub) et les droits viennent uniquement du jeton vérifié, jamais du corps ni d’un paramètre. Trois types de clients ont des scopes distincts, indiqués par opération dans `security` (rôles du schéma Bearer, au sens d’OpenAPI 3.1) ; `montre` (simulateur, envoi des mesures), `patient` (consentements du patient connecté) et `soignant` (patients, mesures, alertes et seuils). 401 si le jeton est absent ou invalide ; 403 si son scope ne couvre pas l’opération (BFLA) ; 404 si l’objet est inexistant ou hors du périmètre de l’appelant (BOLA). Un scope donne le droit d’appeler l’opération, pas l’accès à un patient précis. Il y a un scope distinct par type de client ; le claim scope du jeton porte l’une de ces trois valeurs. Le fournisseur et le flux OAuth restent à valider. Aucun flux OAuth n’est déclaré. Un seul émetteur est accepté (hypothèse actuelle). À chaque requête, le sub est relié en base à une identité MONTRE, PATIENT ou SOIGNANT ; sans association, 401 ; type incompatible avec le scope exigé, 403. Une montre est rattachée à un seul patient. L’en-tête WWW-Authenticate vaut Bearer sans jeton, Bearer error="invalid_token" si le jeton est refusé et Bearer error="insufficient_scope" sur 403 ; les erreurs ne révèlent ni la cause précise, ni le sub, ni l’existence d’une identité ou d’un objet. Prism ne vérifie ni les signatures JWT, ni les scopes, ni les droits métier.
   parameters:
     patientId:
       name: patientId
@@ -886,10 +902,11 @@ components:
     page:
       name: page
       in: query
-      description: Numéro de page à partir de zéro.
+      description: Numéro de page à partir de zéro ; les valeurs inférieures à 0 ou supérieures à 90071992547409 sont refusées.
       schema:
         type: integer
         minimum: 0
+        maximum: 90071992547409
         default: 0
     size:
       name: size

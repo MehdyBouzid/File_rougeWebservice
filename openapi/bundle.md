@@ -8,15 +8,13 @@ Les sources restent [openapi.yaml](openapi.yaml) et les fichiers qu’il référ
 Parent + sources référencées → Redocly → openapi.bundle.yaml
 ```
 
-Redocly suit les `$ref`, les liens entre les définitions, puis regroupe leur contenu. Le bundle peut garder des `$ref` vers des définitions du même fichier.
-
-Les développeurs maintiennent les sources. Redocly produit le bundle à partir de celles-ci.
+Redocly suit les `$ref` puis regroupe leur contenu. Le bundle peut garder des `$ref` vers des définitions du même fichier.
 
 ## Générer et mettre à jour
 
 **Prérequis :** Node.js 22, npm avec `npx` et un terminal ouvert à la racine du dépôt. Le premier téléchargement des outils peut nécessiter un accès réseau.
 
-Régénérer le bundle après chaque modification des sources. Par exemple, après un changement dans le schéma JSON des mesures :
+Régénérer le bundle après chaque modification des sources :
 
 ```bash
 npx @redocly/cli bundle openapi/openapi.yaml -o openapi/openapi.bundle.yaml
@@ -48,16 +46,16 @@ Redocly utilise également le parent pour le lint et la documentation HTML dans 
 
 ## Disponibilité dans Docker
 
-[compose.yaml](../compose.yaml) rend le bundle accessible dans le conteneur à l’emplacement `/openapi/openapi.bundle.yaml`, en lecture seule.
+Le [Dockerfile](../backend/Dockerfile) copie le bundle dans l’image, à l’emplacement `/openapi/openapi.bundle.yaml`. [compose.yaml](../compose.yaml) ne monte aucun volume pour ce fichier.
 
-Le fichier doit exister sur la machine avant le démarrage du backend. Il n’est pas inclus dans l’image Docker seule.
+Le fichier doit exister sur la machine au moment du build.
 
 Après un changement du contrat :
 
 ```text
-Régénérer → valider → redémarrer le backend
+Régénérer → valider → reconstruire l’image (docker compose up -d --build)
 ```
 
-Le redémarrage recharge le contrat. Mettre à jour le fichier sur disque ne garantit pas que le backend déjà démarré le relise.
+Un simple redémarrage garde l’ancien bundle embarqué dans l’image. Mettre à jour le fichier sur disque ne change pas un conteneur déjà construit.
 
 Le [guide Docker](../docs/docker.md) décrit les commandes d’utilisation des conteneurs.

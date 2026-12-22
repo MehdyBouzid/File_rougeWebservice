@@ -33,6 +33,7 @@ import { ThresholdsService } from '../services/thresholds.service';
 export class ThresholdsController {
   constructor(private readonly thresholdsService: ThresholdsService) {}
 
+  /** Liste les seuils d'un patient suivi par le soignant authentifié. */
   @Get()
   listPatientThresholds(
     @Req() request: AuthenticatedThresholdRequest,
@@ -44,6 +45,7 @@ export class ThresholdsController {
     );
   }
 
+  /** Retourne un seuil du patient. */
   @Get(':seuilId')
   async getPatientThreshold(
     @Req() request: AuthenticatedThresholdRequest,
@@ -68,6 +70,7 @@ export class ThresholdsController {
     return threshold;
   }
 
+  /** Crée un seuil actif pour le patient (201) et renvoie son URL dans l'en-tête `Location`. */
   @Post()
   @HttpCode(HttpStatus.CREATED)
   async createPatientThreshold(
@@ -89,6 +92,10 @@ export class ThresholdsController {
     return threshold;
   }
 
+  /**
+   * Modifie partiellement un seuil ; le corps est validé dans le Service, après les préconditions
+   * If-Match.
+   */
   @Patch(':seuilId')
   async updatePatientThreshold(
     @Req() request: AuthenticatedThresholdRequest,

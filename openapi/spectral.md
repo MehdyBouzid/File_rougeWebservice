@@ -11,7 +11,7 @@ Il ne teste ni le comportement du backend, ni les droits d’accès, ni les règ
 [.spectral.yaml](.spectral.yaml) indique les règles à appliquer. Il reprend les règles OpenAPI de `spectral:oas` et ajoute celles de Veillo :
 
 - `operation-operationId` : chaque opération possède un identifiant.
-- `security-roles-known` : seuls les noms provisoires `montre`, `patient` et `soignant` sont acceptés.
+- `security-roles-known` : seuls les noms `montre`, `patient` et `soignant` sont acceptés.
 - Les `401` déclarent `WWW-Authenticate` obligatoire.
 - Les `201` déclarent `Location`.
 - Les erreurs visées par la règle utilisent `application/problem+json` : `400`, `401`, `403`, `404`, `409`, `412` et `428`.

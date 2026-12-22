@@ -12,18 +12,21 @@ export class ThresholdsRepository {
     private readonly thresholds: Repository<Threshold>,
   ) {}
 
-  // `manager` : le contrôle d'accès reste dans la transaction des écritures.
+  /**
+   * Indique si le soignant suit le patient avec un consentement actif. `manager` garde le contrôle
+   * d'accès dans la transaction des écritures.
+   */
   canAccessPatient(
     manager: EntityManager,
     patientId: string,
     caregiverId: string,
   ): Promise<boolean> {
-    return manager.existsBy(Patient, {
-      idPatient: patientId,
-      ...patientsAccessibleTo(caregiverId),
-    });
+    const where = patientsAccessibleTo(caregiverId);
+    where.idPatient = patientId;
+    return manager.existsBy(Patient, where);
   }
 
+  /** Retourne les seuils d'un patient, triés par identifiant. */
   listForPatient(patientId: string): Promise<Threshold[]> {
     return this.thresholds.find({
       where: { idPatient: patientId },
@@ -31,6 +34,7 @@ export class ThresholdsRepository {
     });
   }
 
+  /** Retourne un seuil appartenant au patient, ou `null`. */
   findForPatient(
     seuilId: string,
     patientId: string,
@@ -41,7 +45,10 @@ export class ThresholdsRepository {
     });
   }
 
-  // Le verrou et le contrôle If-Match doivent appartenir à la même transaction.
+  /**
+   * Lit un seuil du patient avec un verrou d'écriture : le verrou et le contrôle If-Match doivent
+   * appartenir à la même transaction.
+   */
   findForPatientForUpdate(
     manager: EntityManager,
     seuilId: string,
@@ -53,13 +60,17 @@ export class ThresholdsRepository {
     });
   }
 
+  /**
+   * Enregistre le seuil puis le relit, pour retourner les valeurs telles que PostgreSQL les a
+   * stockées.
+   */
   async save(
     manager: EntityManager,
-    data: DeepPartial<Threshold>,
+    thresholdToSave: DeepPartial<Threshold>,
   ): Promise<Threshold> {
     const repository = manager.getRepository(Threshold);
-    const { idSeuil } = await repository.save(data);
-    // Relire les NUMERIC arrondis par PostgreSQL avant de construire la réponse et son ETag.
-    return repository.findOneByOrFail({ idSeuil });
+    const savedThreshold = await repository.save(thresholdToSave);
+    // Relire les NUMERIC arrondis par PostgreSQL avant de construire la réponse et son futur ETag.
+    return repository.findOneByOrFail({ idSeuil: savedThreshold.idSeuil });
   }
 }

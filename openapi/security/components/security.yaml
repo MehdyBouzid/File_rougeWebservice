@@ -2,12 +2,24 @@ bearerAuth:
   type: http
   scheme: bearer
   bearerFormat: JWT
-  description: Jeton d’accès JWT obtenu avec OAuth 2.0. Trois types de clients ont des scopes
+  description: Jeton d’accès JWT obtenu avec OAuth 2.0. L’API est un serveur de ressources, qui
+    vérifie les jetons et n’en émet aucun ; il n’existe aucune route d’émission. Toutes les
+    opérations exigent un jeton, aucune route publique n’est déclarée. La signature est vérifiée avec
+    la clé publique (JWKS), selon l’algorithme asymétrique RS256 imposé
+    côté serveur et jamais lu dans le jeton ; l’algorithme none est refusé. Les claims exp, iss et
+    aud sont vérifiés, l’audience désignant cette API. L’identité (sub) et les droits viennent
+    uniquement du jeton vérifié, jamais du corps ni d’un paramètre. Trois types de clients ont des scopes
     distincts, indiqués par opération dans `security` (rôles du schéma Bearer, au sens d’OpenAPI
     3.1) ; `montre` (simulateur, envoi des mesures), `patient` (consentements du patient connecté)
     et `soignant` (patients, mesures, alertes et seuils). 401 si le jeton est absent ou invalide ;
     403 si son scope ne couvre pas l’opération (BFLA) ; 404 si l’objet est inexistant ou hors du
     périmètre de l’appelant (BOLA). Un scope donne le droit d’appeler l’opération, pas l’accès à un
-    patient précis. Les noms des scopes sont provisoires ; leur granularité, le fournisseur, le flux
-    OAuth et le lien avec les entités métier restent à valider. Aucun flux OAuth n’est déclaré.
+    patient précis. Il y a un scope distinct par type de client ; le claim scope du jeton porte
+    l’une de ces trois valeurs. Le fournisseur et le flux OAuth restent à valider. Aucun flux OAuth n’est
+    déclaré. Un seul émetteur est accepté (hypothèse actuelle). À chaque requête, le sub est relié
+    en base à une identité MONTRE, PATIENT ou SOIGNANT ; sans association, 401 ; type incompatible
+    avec le scope exigé, 403. Une montre est rattachée à un seul patient.
+    L’en-tête WWW-Authenticate vaut Bearer sans jeton, Bearer error="invalid_token" si le jeton est
+    refusé et Bearer error="insufficient_scope" sur 403 ; les erreurs ne révèlent ni la cause
+    précise, ni le sub, ni l’existence d’une identité ou d’un objet.
     Prism ne vérifie ni les signatures JWT, ni les scopes, ni les droits métier.

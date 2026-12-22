@@ -1,6 +1,6 @@
 # Conception de l’API REST — Veillo
 
-Cette vue d’ensemble présente les parcours et les 13 opérations de Veillo. Les YAML sont la référence contractuelle ; les guides par domaine expliquent les JSON et les règles en détail.
+Vue d’ensemble des parcours et des 13 opérations de Veillo. Les YAML sont la référence contractuelle ; les guides par domaine détaillent les JSON et les règles.
 
 - **Modèle et décisions :** [conception](design.md).
 - **Statuts et en-têtes :** [revue HTTP](api-review.md).
@@ -21,11 +21,11 @@ Ces parcours décrivent la cible. Consulter le [backend](../backend/README.md) p
 
 ## Règles d’accès communes
 
-Chaque type de client possède des scopes distincts : montre pour l’ingestion, patient pour ses consentements, soignant pour les consultations et la gestion de ses patients. Les noms définitifs et le rattachement des identités OAuth restent à valider.
+Chaque type de client possède des scopes distincts : montre pour l’ingestion, patient pour ses consentements, soignant pour les consultations et la gestion de ses patients. Chaque identité est reliée au patient ou au soignant selon la [conception](design.md#identité-dauthentification). Le jeton porte l’une de ces trois valeurs dans le claim `scope`.
 
 Les collections ne retournent que les objets accessibles, quels que soient les filtres. Un filtre sur un patient hors périmètre donne une liste vide ; il ne donne aucun droit supplémentaire.
 
-Le consentement doit être vérifié à chaque accès concerné. Le [périmètre encore ouvert](design.md#périmètre-du-contrôle-du-consentement) reste signalé dans les guides. Là où il est exigé, son absence exclut l’objet de la collection ou donne `404` en accès direct.
+Le consentement doit être vérifié à chaque accès concerné, selon le [périmètre défini](design.md#périmètre-du-contrôle-du-consentement). Son absence exclut l’objet de la collection ou donne `404` en accès direct.
 
 La [revue HTTP](api-review.md#règles-http-communes) précise la distinction entre `401`, `403` et `404`.
 
@@ -43,7 +43,7 @@ Le simulateur envoie un lot toutes les minutes pour un seul patient. `patientId`
 
 Un relevé invalide fait rejeter tout le lot. Un `batchId` déjà enregistré donne `409`, même avec un contenu identique ; aucune nouvelle mesure n’est ajoutée.
 
-Le [guide Mesures](../openapi/measurements/measurements-contract.md#1-envoyer-un-lot) contient le JSON complet et la signification des champs. Le rattachement de l’émetteur au patient, le stockage des lots et les garanties entre persistance et alertes restent à préciser dans la [conception](design.md#contrats-techniques).
+Le [guide Mesures](../openapi/measurements/measurements-contract.md#1-envoyer-un-lot) contient le JSON complet et la signification des champs. La montre n’envoie que pour son [patient associé](design.md#identité-dauthentification). Le stockage des lots et les garanties entre persistance et alertes restent à préciser dans la [conception](design.md#contrats-techniques).
 
 ## 2. Consultation des mesures
 
@@ -75,7 +75,7 @@ Voir le [guide Patients](../openapi/patients/patients-contract.md#lire-un-patien
 
 La liste couvre les alertes actives et traitées des patients suivis. Les filtres patient, statut et période ne peuvent jamais élargir ce périmètre.
 
-Le [guide Alertes](../openapi/alerts/alerts-contract.md#lister-les-alertes) présente `AlertSummary`, les filtres et la [pagination](design.md#pagination-des-collections). Le contrôle du consentement reste ouvert.
+Le [guide Alertes](../openapi/alerts/alerts-contract.md#lister-les-alertes) présente `AlertSummary`, les filtres et la [pagination](design.md#pagination-des-collections). Le suivi et un consentement actif sont requis ; les autres alertes sont exclues.
 
 ## 6. Consultation du détail d’une alerte
 
@@ -104,13 +104,13 @@ Le sujet prévoit aussi un webhook signé. Son contrat et son articulation avec 
 
 Le soignant marque une alerte comme traitée avec `statut: TRAITEE`. L’alerte conserve son historique et ne peut pas être réactivée ; un nouvel appel sur une alerte déjà traitée donne `409`.
 
-Le [guide Alertes](../openapi/alerts/alerts-contract.md#marquer-une-alerte-comme-traitée) décrit le corps et la réponse. Le PATCH retourne le même détail que le GET protégé, alors que son contrôle du consentement reste ouvert : cet [écart](design.md#périmètre-du-contrôle-du-consentement) doit être arbitré.
+Le [guide Alertes](../openapi/alerts/alerts-contract.md#marquer-une-alerte-comme-traitée) décrit le corps et la réponse. Le PATCH retourne le même détail que le GET et exige comme lui le suivi et un consentement actif ; sinon `404`.
 
 ## 8. Consultation des consentements
 
 ### `GET /patients/me/consents`
 
-Le patient connecté consulte ses propres consentements. `me` vient de son identité authentifiée : aucun identifiant de patient n’est fourni en paramètre.
+Le patient connecté consulte ses propres consentements. `me` vient de son identité authentifiée : aucun identifiant de patient n’est passé en paramètre.
 
 Chaque consentement présente l’identité minimale du soignant concerné. Le [guide Consentements](../openapi/consents/consents-contract.md#consulter-ses-consentements) précise la réponse, l’état calculé et le retrait.
 
@@ -154,4 +154,4 @@ Le soignant transmet les bornes ou l’état à modifier, avec au moins un champ
 
 L’API vérifie les accès, puis les préconditions, avant le contenu et les conflits métier. Elle valide les bornes après combinaison avec les valeurs conservées et maintient l’unicité du seuil actif. Désactiver conserve le seuil.
 
-Le [guide Seuils](../openapi/thresholds/thresholds-contract.md#modifier-un-seuil) contient les exemples et la [transaction prévue](../openapi/thresholds/thresholds-contract.md#requêtes-conditionnelles-etag). Le suivi et un consentement `ACTIF` sont obligatoires pour les quatre opérations Seuils ; sinon `404`. La liste utilise `{ "items": [...] }`, sans pagination, avec les seuils actifs et inactifs.
+Le [guide Seuils](../openapi/thresholds/thresholds-contract.md#modifier-un-seuil) contient les exemples et la [transaction prévue](../openapi/thresholds/thresholds-contract.md#requêtes-conditionnelles-etag). Le suivi et un consentement `ACTIF` sont obligatoires pour les quatre opérations Seuils ; sinon `404`.

@@ -2,7 +2,9 @@
 
 Un seuil définit les limites d’un type de mesure pour un patient. Le soignant consulte ces limites, les adapte ou désactive un seuil sans le supprimer.
 
-Les routes sont déclarées, mais fermées par défaut en `401` tant que JWT et le cache HTTP ne sont pas raccordés. Le Service implémente les règles métier ; les réponses conditionnelles ne sont pas encore opérationnelles. Sources : [opérations seuils](paths/seuils.yaml), [schémas JSON](components/schemas/schemas.yaml) et [contrat du cache](../cache/cache-contract.md).
+Les routes sont déclarées, mais fermées par défaut en `401` tant que JWT et le cache HTTP ne sont pas raccordés. Le Service implémente les règles métier ; les réponses conditionnelles ne sont pas encore opérationnelles.
+
+Sources : [opérations seuils](paths/seuils.yaml), [schémas JSON](components/schemas/schemas.yaml) et [contrat du cache](../cache/cache-contract.md).
 
 ## Vue d’ensemble
 
@@ -169,28 +171,31 @@ Les bornes restent inchangées et le seuil est conservé. Le `200` renvoie le `T
 
 L’`ETag` est un validateur fort calculé depuis les six champs de `Threshold`, sans colonne de version. Il change lorsque la représentation change. Les comparaisons et exemples HTTP sont centralisés dans le [guide du cache](../cache/cache-contract.md).
 
-**Écriture prévue côté backend**
+**Écriture côté backend**
 
 Vérifier l’`ETag` puis écrire séparément laisserait une autre modification s’intercaler. Le PATCH devra utiliser une seule transaction :
 
 ```text
 BEGIN
   SELECT … FOR UPDATE → verrouiller et lire le seuil ; absent : 404
-  vérifier l’ETag     → différent de If-Match : 412
+  vérifier l’ETag     → absent : 428, différent de If-Match : 412
   valider et modifier → bornes invalides : 400 ; conflit actif : 409
 COMMIT                → renvoyer le JSON et son ETag
 ```
 
-Le mécanisme prévu utilise `READ COMMITTED`. Une écriture concurrente attend le verrou, puis relit l’état validé. Cette transaction est implémentée dans le Service. La vérification d’`If-Match` reste à raccorder : le Service la placera sur l’état verrouillé, avant toute validation du corps et écriture. En attendant, le PATCH refuse l’écriture avec une exception technique `501` ; ce n’est pas un nouveau comportement contractuel à exposer. Le Guard maintient toutes les routes fermées en `401`.
+- **Isolation :** `READ COMMITTED`. Une écriture concurrente attend le verrou, puis relit l’état validé.
+- **`If-Match` :** le Service vérifie l’ETag fort sur l’état verrouillé, avant toute validation du corps et toute écriture. L’[état d’implémentation](../../backend/README.md#routes-et-traitements-présents) est centralisé dans le guide backend.
 
-Le verrou d’une ligne ne protège pas deux seuils différents. L’index unique partiel `uq_seuil_actif_patient_type` garantit donc l’unicité sur `(id_patient, type_mesure) WHERE actif`. Le Service traduit une violation PostgreSQL `23505` en `409`.
+**Unicité du seuil actif**
+
+Le verrou d’une ligne ne protège pas deux seuils différents du même patient et du même type. L’index unique partiel `uq_seuil_actif_patient_type` garantit donc l’unicité sur `(id_patient, type_mesure) WHERE actif`. Le Service traduit une violation PostgreSQL `23505` en `409`.
 
 Le SQL de la table, des contrôles de bornes et de l’index existe dans [CreateThresholds](../../backend/src/persistence/migrations/1794929035069-CreateThresholds.ts). Cela ne prouve pas que la migration a été appliquée sur chaque poste, ni que le PATCH ou le cache HTTP fonctionne.
 
 ## Points à valider
 
 - Types et formats des identifiants, unités et bornes numériques métier. Les colonnes `NUMERIC(6, 2)` existantes arrondissent les valeurs enregistrées ; une capacité de stockage dépassée est refusée en `400`.
-- Algorithme de l’`ETag`, sérialisation canonique et traitement de `If-Match: *`. L’`ETag` de collection n’est pas retenu.
+- L’`ETag` de collection n’est pas retenu ; les autres décisions de cache sont dans le [contrat du cache](../cache/cache-contract.md#décisions-restant-à-valider).
 - Déclenchement d’une alerte aux bornes et modalités d’application de `actif`.
 - Modalités [OAuth/JWT](../security/components/security.yaml).
 

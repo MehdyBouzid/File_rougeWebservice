@@ -18,6 +18,7 @@ export class ConsentsRepository {
     @InjectRepository(Consent) private readonly consents: Repository<Consent>,
   ) {}
 
+  /** Retourne les consentements d'un patient avec l'identité du soignant, triés par identifiant. */
   listForPatient(patientId: string): Promise<ConsentWithCaregiver[]> {
     return this.consents.find({
       select: {
@@ -32,7 +33,10 @@ export class ConsentsRepository {
     });
   }
 
-  // Le verrou sérialise deux retraits simultanés : le second lit la date de fin du premier.
+  /**
+   * Lit un consentement du patient avec un verrou d'écriture : deux retraits simultanés sont
+   * sérialisés, le second lit la date de fin du premier.
+   */
   findForPatientForUpdate(
     manager: EntityManager,
     consentId: string,
@@ -45,6 +49,7 @@ export class ConsentsRepository {
     });
   }
 
+  /** Enregistre le retrait en fixant la date de fin du consentement à `now`. */
   async recordWithdrawal(
     manager: EntityManager,
     consentId: string,

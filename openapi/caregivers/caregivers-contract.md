@@ -29,9 +29,9 @@ patient inexistant ou non suivi → 404
 consentement requis mais absent ou retiré → 404
 ```
 
-Le consentement est explicitement requis pour les mesures et le détail d’une alerte. Son périmètre reste à harmoniser sur les autres opérations : voir la [revue HTTP](../../docs/api-review.md) et la [décision ouverte](../../docs/design.md#périmètre-du-contrôle-du-consentement).
+Le consentement est requis pour les patients, les mesures, les alertes et les seuils : voir le [périmètre](../../docs/design.md#périmètre-du-contrôle-du-consentement).
 
-Le lien entre l’identité OAuth et `SOIGNANT` reste à définir. Le Service Soignants porte le contrôle de suivi et de consentement actif utilisé par la consultation des mesures et la sélection des destinataires d’alertes ; les routes restent fermées jusqu’au raccordement de l’identité authentifiée. Voir l’[état du backend](../../backend/README.md).
+Le lien avec `SOIGNANT` passe par l’[identité d’authentification](../../docs/design.md#identité-dauthentification). Le Service Soignants porte le contrôle de suivi et de consentement actif utilisé par la consultation des mesures et la sélection des destinataires d’alertes. État d’implémentation : [Routes et traitements présents](../../backend/README.md#routes-et-traitements-présents).
 
 ## Si un profil devient nécessaire
 

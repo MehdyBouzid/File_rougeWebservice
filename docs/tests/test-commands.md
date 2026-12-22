@@ -30,13 +30,7 @@ npm --prefix backend run test:integration -- --runInBand
 npm --prefix backend run test:e2e
 ```
 
-Les suites actuelles fonctionnent sans PostgreSQL réel. L’intégration Jest vérifie l’assemblage NestJS avec un double de connexion et découvre les cinq fichiers de tests métier, composés uniquement de TODO :
-
-- [patients.int-spec.ts](../../backend/test/integration/patients.int-spec.ts)
-- [measurements.int-spec.ts](../../backend/test/integration/measurements.int-spec.ts)
-- [thresholds.int-spec.ts](../../backend/test/integration/thresholds.int-spec.ts)
-- [alerts.int-spec.ts](../../backend/test/integration/alerts.int-spec.ts)
-- [consents.int-spec.ts](../../backend/test/integration/consents.int-spec.ts)
+Les suites actuelles fonctionnent sans PostgreSQL réel. L’intégration Jest vérifie l’assemblage NestJS avec un double de connexion et découvre les fichiers `*.int-spec.ts` de [backend/test/integration](../../backend/test/integration/). Six fichiers de tests métier (Patients, Seuils, Alertes, Consentements et deux fichiers Mesures) ne contiennent que des `it.todo`.
 
 Les tests métier avec persistance restent à développer selon le [guide d’intégration](integration-testing.md#tests-métier-à-développer).
 
@@ -101,7 +95,7 @@ npm --prefix backend run test:migrations:postgres
 
 Le [script](../../backend/test/integration/persistence/test-migrations-postgres.mjs) crée une base isolée, teste une migration technique temporaire et son retour arrière, puis vérifie les tables et l’historique de la base de référence. Il conserve la base de test et ne valide pas les migrations métier.
 
-Cette commande ne charge pas automatiquement le `.env` racine. La [configuration de connexion](../docker.md) doit être disponible avant son lancement. Aucun contrôle PostgreSQL n’a été exécuté pour cette mise à jour documentaire.
+Cette commande ne charge pas automatiquement le `.env` racine. La [configuration de connexion](../docker.md) doit être disponible avant son lancement. Le script exige un PostgreSQL accessible ; les suites Jest sans base ne le remplacent pas.
 
 ## Tests contractuels et prochaines étapes
 

@@ -1,6 +1,6 @@
 # Backend Veillo — Infrastructure NestJS
 
-Ce guide explique où développer et comment lancer le backend. Les six ressources sont enregistrées dans `AppModule`.
+Où développer et comment lancer le backend. Les six ressources sont enregistrées dans `AppModule`.
 
 - **Mehdy :** `patients`, `thresholds` et `consents`.
 - **Ethan :** `measurements`, `alerts` et `caregivers`.
@@ -11,11 +11,13 @@ Les [choix techniques](../CHOIX_TECHNIQUES.md) justifient les technologies reten
 
 ## Routes et traitements présents
 
-Les Services, Repositories et Controllers Patients, Consentements et Seuils sont codés, avec leurs règles d’accès : suivi et consentement actif pour Patients et Seuils, périmètre du patient connecté pour Consentements. Leurs huit routes sont **fermées** : un Guard par ressource répond toujours `401` avec `WWW-Authenticate: Bearer`, car OAuth/JWT n’est pas raccordé. Le PATCH d’un seuil attend en plus le contrôle `If-Match` d’Elamine ; sans lui, le Service refuse l’écriture avec une erreur technique `501`.
+Cette section est la référence unique de l’état d’implémentation. Les [six ressources](../README.md#features-métier) sont codées (Entities, Repositories, DTO, Services) ; seul le Service Soignants n’a pas de route.
 
-Les cinq routes Mesures et Alertes (`POST /measurements`, `GET /patients/{patientId}/measurements`, `GET /alerts`, `GET /alerts/{alertId}` et `PATCH /alerts/{alertId}`) suivent le même schéma : Guard fermé, identité du soignant transmise au Service, suivi et consentement actif exigés pour la consultation et l’acquittement. Les treize routes métier sont donc fermées jusqu’au raccordement de JWT.
-
-Le [Service Soignants](src/features/caregivers/services/caregivers.service.ts) porte le contrôle « suivi et consentement actif » de la consultation des mesures et la sélection des destinataires d’alertes, sans endpoint dédié en V1 : voir le [contrat Soignants](../openapi/caregivers/caregivers-contract.md). Toutes les ressources appliquent la même règle de consentement, définie dans [consent-validity.ts](src/features/consents/consent-validity.ts).
+- **Routes codées :** treize routes métier. Patients (2), Consentements (2), Seuils (4), Mesures (2) et Alertes (3), avec leurs Controllers.
+- **Fermées en `401` :** un Guard par ressource répond toujours `401` avec `WWW-Authenticate: Bearer`, car OAuth/JWT n’est pas raccordé. Remplacer les Guards par la vérification du JWT, qui fournit `request.user`, est le dernier prérequis avant d’ouvrir les routes.
+- **Contrôles d’accès :** l’identité du soignant est transmise au Service. Le suivi et un consentement actif sont exigés pour Patients, Seuils, la consultation des Mesures et les Alertes ; Consentements se limite au périmètre du patient connecté. La règle de consentement est partagée dans [consent-validity.ts](src/features/consents/consent-validity.ts).
+- **Cache HTTP des Seuils :** les réponses de détail portent un ETag fort ; `If-None-Match` renvoie `304` après le contrôle d’accès, et le PATCH vérifie `If-Match` sur le seuil verrouillé (`428` absent, `412` non correspondant).
+- **Reste à raccorder :** OAuth/JWT et les contrôles d’accès sur les routes, durcissement (TP9) et scénarios d’intégration métier avec persistance.
 
 ## Environnement technique
 
@@ -50,7 +52,7 @@ docker compose up -d --build
 
 Le backend utilise le port hôte `BACKEND_PORT`, par défaut `3000`. Aucune route n’est déclarée à la racine : `GET /` répond `404`.
 
-Les ports, logs, accès PostgreSQL et migrations sont centralisés dans le [guide Docker](../docs/docker.md).
+Ports, logs, accès PostgreSQL et migrations : voir le [guide Docker](../docs/docker.md).
 
 ## Développer hors conteneur
 
@@ -63,15 +65,15 @@ npm --prefix backend run persistence:sync
 (cd backend && node --env-file=../.env node_modules/@nestjs/cli/bin/nest.js start --watch)
 ```
 
-Cette commande charge le `.env` racine. Depuis l’hôte, `DB_HOST` et `DB_PORT` ciblent PostgreSQL via son port publié ; dans Docker, Compose fournit `postgres:5432`. NestJS écoute sur `PORT`, ou `3000` par défaut.
+Le code backend ne lit aucun fichier `.env` : `node --env-file` charge le `.env` racine (Node 22) avant de lancer le CLI Nest. `npm --prefix backend run start:dev` (`nest start --watch`) ne charge pas ce fichier et ne convient que si les variables sont déjà exportées dans le shell. Depuis l’hôte, `DB_HOST` et `DB_PORT` ciblent PostgreSQL via son port publié ; dans Docker, Compose fournit `postgres:5432`. NestJS écoute sur `PORT`, ou `3000` par défaut ; `BACKEND_PORT` ne sert qu’à Compose, pour le port hôte.
 
 ## Travailler dans une ressource
 
-Pour les dossiers, les responsabilités, les dépendances entre modules et le parcours HTTP, suivre l’[architecture backend](architecture-backend.md#modules-et-couches). Les étapes pour [ajouter une fonctionnalité](architecture-backend.md#ajouter-une-fonctionnalité) y sont regroupées.
+Dossiers, responsabilités, dépendances entre modules et parcours HTTP : [architecture backend](architecture-backend.md#modules-et-couches). Les étapes pour [ajouter une fonctionnalité](architecture-backend.md#ajouter-une-fonctionnalité) s’y trouvent aussi.
 
 ## Validation des entrées
 
-Le [ValidationPipe global](src/validation.pipe.ts) est raccordé dans [main.ts](src/main.ts). Les DTO d’entrée de Mesures et Alertes utilisent les décorateurs `class-validator` ; une classe TypeScript seule ne suffit pas.
+Le [ValidationPipe global](src/validation.pipe.ts) est raccordé dans [main.ts](src/main.ts). Tous les DTO d’entrée (lots de Mesures, filtres de liste de Patients, Mesures et Alertes via [PaginationQueryDto](src/common/http/pagination-query.dto.ts), acquittement d’Alerte, création et modification de Seuil) portent des décorateurs `class-validator` ; une classe TypeScript seule ne suffit pas. Consentements et Soignants n’ont aucun DTO d’entrée.
 
 La configuration rejette les propriétés inconnues (`whitelist` et `forbidNonWhitelisted`), active `transform` et désactive les conversions implicites. Les erreurs passent par le gestionnaire global décrit ci-dessous.
 
@@ -91,9 +93,9 @@ Le [flux HTTP](architecture-backend.md#cheminement-dune-requête) situe ce contr
 
 Les réponses ne sont ni corrigées ni nettoyées automatiquement. Les schémas Mesures sont alignés sur les types entiers, les bornes et le refus des propriétés inconnues des DTO. Le validateur ne complète pas les contraintes des schémas encore ouverts.
 
-**Bundle et Docker :** régénérer puis valider le fichier après une modification des sources selon le [guide du bundle](../openapi/bundle.md#générer-et-mettre-à-jour). Compose le monte en lecture seule dans `/openapi/openapi.bundle.yaml` ; il n’est pas inclus dans l’image seule.
+**Bundle et Docker :** régénérer puis valider le fichier après une modification des sources selon le [guide du bundle](../openapi/bundle.md#générer-et-mettre-à-jour). Le [Dockerfile](Dockerfile) copie le bundle dans l’image, à `/openapi/openapi.bundle.yaml`, et aucun volume Compose ne le monte. Après une régénération, reconstruire l’image avec `docker compose up -d --build` ; un simple redémarrage garde l’ancien bundle embarqué.
 
-Les [tests HTTP ciblés](test/e2e/openapi-responses.e2e-spec.ts) utilisent le vrai bundle et des Controllers réservés aux tests, sans PostgreSQL. La [commande ciblée](../docs/tests/test-commands.md#cibler-un-fichier) est centralisée dans le guide des commandes de test.
+Les [tests HTTP ciblés](test/e2e/openapi-responses.e2e-spec.ts) utilisent le vrai bundle et des Controllers réservés aux tests, sans PostgreSQL. La [commande ciblée](../docs/tests/test-commands.md#cibler-un-fichier) figure dans le guide des commandes de test.
 
 Ils vérifient les réponses conformes ou invalides, les erreurs RFC 9457, les routes non documentées et le passage des réponses `204/304` sans corps. Ils ne prouvent ni les autorisations ni l’ordre métier des contrôles. [Schemathesis](../openapi/schemathesis/schemathesis.md) reste complémentaire pour tester le backend de l’extérieur.
 
@@ -105,7 +107,9 @@ Ils vérifient les réponses conformes ou invalides, les erreurs RFC 9457, les r
 - Le hook JSON natif ignore les réponses `5xx`. Le filtre produit néanmoins un `500` RFC 9457 lorsqu’une autre réponse échoue à la validation.
 - Aucun contrôle de suivi, de consentement, de transaction ou d’ordre des erreurs n’est fourni.
 
-**Vérifications consignées :** 16 tests ciblés réussis. L’image Docker a été construite ; un conteneur temporaire a vérifié le bundle, un `200` conforme, un JSON invalide bloqué en `500` RFC 9457 et une route absente en `404` RFC 9457. Ce module technique n’accède pas à PostgreSQL et ne prouve pas le fonctionnement métier du backend complet.
+**Vérifier :** le fichier [`openapi-responses.e2e-spec.ts`](test/e2e/openapi-responses.e2e-spec.ts) se lance avec la [commande ciblée](../docs/tests/test-commands.md#cibler-un-fichier). Ce module n’accède pas à PostgreSQL et ne prouve pas le fonctionnement métier du backend complet.
+
+**Constat en conteneur (relevé antérieur, non rattaché à un TP) :** l’image Docker du backend a été construite, puis un conteneur temporaire, avec le bundle disponible à `/openapi/openapi.bundle.yaml`, a vérifié le chargement du bundle, un `200` conforme, un JSON invalide bloqué en `500` RFC 9457 et une route absente en `404` RFC 9457. Ce constat ne couvre ni l’accès à PostgreSQL ni les migrations. Il n’a pas été rejoué depuis ; pour le refaire, démarrer le conteneur depuis une image reconstruite avec le bundle à jour et rejouer ces quatre contrôles à la main.
 
 ## Erreurs HTTP
 
@@ -115,9 +119,9 @@ Ils vérifient les réponses conformes ou invalides, les erreurs RFC 9457, les r
 
 - `type` utilise une URI stable sous `https://veillo.local/errors`, avec les catégories `validation`, `not-found`, `conflict` et `internal-error`. Les autres statuts utilisent `http-<statut>`.
 - Les réponses peuvent inclure `detail` et `instance`. Le champ `errors` précise les erreurs de validation `400`.
-- Pour les erreurs `500`, les traces sont consignées côté serveur ; elles ne sont pas renvoyées au client.
+- Pour les erreurs `500`, le client reçoit un `detail` générique. Le journal serveur ne garde que le type de l’exception et, pour une erreur PostgreSQL, son code, jamais le message ni la stack.
 
-Ce gestionnaire ne fournit pas l’authentification. OAuth/JWT, les scopes et le raccordement des contrôles métier aux appels HTTP restent à intégrer.
+Ce gestionnaire ne fournit pas l’authentification : voir l’[état d’implémentation](#routes-et-traitements-présents).
 
 ## Pagination
 
@@ -125,14 +129,16 @@ Les consultations des mesures et des alertes utilisent une pagination **par offs
 
 **Paramètres définis dans [OpenAPI](../openapi/common/components/parameters/parameters.yaml) :**
 
-- `page` commence à `0`, avec `0` par défaut.
+- `page` commence à `0`, avec `0` par défaut ; au-delà de `90071992547409` (`MAX_PAGE`, soit `Number.MAX_SAFE_INTEGER` divisé par `size` maximal, arrondi à l’inférieur), la requête est refusée avec `400`, car le décalage `page × size` ne serait plus un entier exact.
 - `size` vaut `50` par défaut ; hors de l’intervalle `1`–`100`, la requête est refusée avec `400`.
 
-**Structure des réponses :** la [pagination commune](../docs/design.md#pagination-des-collections) fixe `items`, `page`, `size`, `totalItems`, `totalPages` et `links`. Les schémas `PatientPage`, `MeasurementPage` et `AlertPage` la contrôlent dans les [contrats OpenAPI](../openapi/architecture-api.md). Le [générateur de liens](src/common/http/pagination.util.ts) conserve les filtres actifs. Les [DTO Patients](src/features/patients/dto/patient-response.dto.ts), [Mesures](src/features/measurements/dto/measurement-response.dto.ts) et [Alertes](src/features/alerts/dto/alert-response.dto.ts) décrivent ces réponses ; la route Patients reste à implémenter.
+Les deux paramètres sont validés par la classe [PaginationQueryDto](src/common/http/pagination-query.dto.ts), que les DTO de requête de chaque liste étendent. Ils doivent être des entiers ; `toStrictQueryInt` retire les espaces autour de la valeur et accepte les zéros initiaux (` 5 `, `007`).
 
-**Tri :** les Services Mesures et Alertes et le Repository Patients appliquent l’[ordre fixé](../docs/design.md#tri-des-collections-paginées).
+**Structure des réponses :** la [pagination commune](../docs/design.md#pagination-des-collections) fixe `items`, `page`, `size`, `totalItems`, `totalPages` et `links`. Les schémas `PatientPage`, `MeasurementPage` et `AlertPage` la contrôlent dans les [contrats OpenAPI](../openapi/architecture-api.md). Le [générateur de liens](src/common/http/pagination.util.ts) conserve les filtres actifs. Les [DTO Patients](src/features/patients/dto/patient-response.dto.ts), [Mesures](src/features/measurements/dto/measurement-response.dto.ts) et [Alertes](src/features/alerts/dto/alert-response.dto.ts) décrivent ces réponses.
 
-**Accès :** les routes paginées reçoivent l’identité du soignant du Guard, une fois JWT raccordé. Le filtrage d’accès précède le comptage et la pagination.
+**Tri :** les Repositories Mesures, Alertes et Patients appliquent l’[ordre fixé](../docs/design.md#tri-des-collections-paginées).
+
+**Accès :** les routes paginées reçoivent l’identité du soignant du Guard. Le filtrage d’accès précède le comptage et la pagination.
 
 ## Simuler des montres connectées
 
@@ -154,9 +160,7 @@ npm --prefix backend run iot:simulate
 
 ## Enregistrement des entités
 
-Le [registre généré](src/persistence/feature-entities.generated.ts) alimente `TypeOrmModule.forFeature(...)` dans chaque ressource. Il enregistre `MeasurementBatch`, `Measurement`, `Alert`, `Caregiver`, `Patient`, `PatientFollow`, `Consent` et `Threshold`. `PatientFollow` mappe la table de jointure `suivre` existante ; il n’ajoute aucune ressource HTTP.
-
-Les Entities, Repositories, DTO et Services Patients, Consentements et Seuils sont codés. Les Guards fermés remplacent l’authentification absente : les remplacer par la vérification du JWT, qui fournit `request.user`, est le dernier prérequis avant d’ouvrir les routes. La règle de consentement actif est partagée par [consent-validity.ts](src/features/consents/consent-validity.ts).
+Le [registre généré](src/persistence/feature-entities.generated.ts) alimente `TypeOrmModule.forFeature(...)` dans chaque ressource. Il enregistre neuf Entities : `PatientFollow`, `Patient`, `MeasurementBatch`, `Measurement`, `Threshold`, `AlertRecipient`, `Alert`, `Consent` et `Caregiver`. `PatientFollow` mappe la table de jointure `suivre` et `AlertRecipient` celle des destinataires d’alertes ; aucune des deux n’ajoute de ressource HTTP.
 
 Le [générateur](scripts/sync-feature-entities.mjs) recherche les fichiers `*.entity.ts`, y compris dans les sous-dossiers. Il reconnaît les classes avec export nommé et décorateur `@Entity()` ou `@ViewEntity()`, importé par nom depuis `typeorm` ; les alias d’import sont acceptés.
 
@@ -177,7 +181,7 @@ Le mécanisme couvre les six ressources et la connexion par défaut. `EntitySche
 
 [DatabaseModule](src/persistence/database.module.ts) et le pilote `pg` configurent la connexion. Les tables sont créées par les migrations, indépendamment de l’enregistrement des Entities.
 
-Les sept migrations présentes contiennent du SQL pour les ressources et leurs associations. Consentements nécessite Patient et Soignant ; `recevoir` nécessite Soignant et Alerte. Vérifier les dépendances et l’historique local avant toute application : la présence du SQL ne prouve pas son exécution sur chaque base.
+Les sept [migrations](src/persistence/migrations/) présentes contiennent du SQL pour les ressources et leurs associations. Consentements nécessite Patient et Soignant ; `recevoir` nécessite Soignant et Alerte. Vérifier les dépendances et l’historique local avant toute application : la présence du SQL ne prouve pas son exécution sur chaque base.
 
 La configuration partagée conserve `synchronize: false` et `migrationsRun: false`. Le [guide des migrations](../docs/docker.md#migrations-typeorm) explique création, génération, statut et application.
 
@@ -189,4 +193,4 @@ npm --prefix backend run build
 
 Les tests sont centralisés dans [test/](test/), selon l’[architecture backend](architecture-backend.md#organisation-des-fichiers). Consulter les [commandes de test](../docs/tests/test-commands.md) pour lancer les suites, cibler un fichier et connaître leurs prérequis et leurs limites.
 
-Le [guide d’intégration TP5](../docs/tests/integration-testing.md) explique quoi tester et comment isoler les données. [Schemathesis](../openapi/schemathesis/schemathesis.md) explique la vérification de conformité au contrat OpenAPI. Les tests métier avec persistance et la CI restent à développer.
+Le [guide d’intégration TP5](../docs/tests/integration-testing.md) explique quoi tester et comment isoler les données. [Schemathesis](../openapi/schemathesis/schemathesis.md) explique la vérification de conformité au contrat OpenAPI. Les workflows CI actifs sont décrits dans [ci.yml](../.github/workflows/ci.yml) ; [schemathesis.yml](../.github/workflows/schemathesis.yml) reste un emplacement désactivé.

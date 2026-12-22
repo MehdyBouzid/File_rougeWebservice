@@ -5,11 +5,13 @@ import { createDatabaseOptions } from './database.config';
 @Module({
   imports: [
     TypeOrmModule.forRootAsync({
-      useFactory: () => ({
-        ...createDatabaseOptions(),
-        retryAttempts: 3,
-        retryDelay: 1000,
-      }),
+      useFactory: () => {
+        const databaseOptions = createDatabaseOptions();
+        return Object.assign({}, databaseOptions, {
+          retryAttempts: 3,
+          retryDelay: 1000,
+        });
+      },
     }),
   ],
 })

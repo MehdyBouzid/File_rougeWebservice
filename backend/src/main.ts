@@ -9,6 +9,10 @@ import { createOpenApiMethodsMiddleware } from './common/http/openapi-methods.mi
 import { configureV1DeprecationHeaders } from './common/http/v1-deprecation.middleware';
 import { createGlobalValidationPipe } from './validation.pipe';
 
+/**
+ * Configure la validation OpenAPI des réponses, la validation globale des DTO et le filtre
+ * d'erreurs Problem Details. Partagée avec les tests e2e.
+ */
 export function configureHttp(app: INestApplication): void {
   configureV1DeprecationHeaders(app);
   const apiSpec = resolve(__dirname, '../../openapi/openapi.bundle.yaml');
@@ -29,11 +33,16 @@ export function configureHttp(app: INestApplication): void {
   app.useGlobalFilters(new ProblemDetailsFilter());
 }
 
+/** Démarre l'application HTTP sur `PORT` (3000 par défaut). */
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   configureHttp(app);
   app.enableShutdownHooks();
-  await app.listen(process.env.PORT ?? 3000, '0.0.0.0');
+  let port: string | number = 3000;
+  if (process.env.PORT !== undefined) {
+    port = process.env.PORT;
+  }
+  await app.listen(port, '0.0.0.0');
 }
 if (require.main === module) {
   void bootstrap();
