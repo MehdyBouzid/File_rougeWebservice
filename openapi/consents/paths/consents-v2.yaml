@@ -23,11 +23,10 @@ item:
       - Consentements
     operationId: withdrawConsent
     summary: Retirer un consentement précédemment donné pour mettre fin aux accès concernés.
-    description: Le retrait conserve le consentement, sa trace et l’historique des données ; il empêche
-      les accès futurs concernés. Scope patient requis (403 sinon). Un consentement inexistant ou
-      appartenant à un autre patient renvoie 404, sans distinguer les deux cas (BOLA).
-      La date courante UTC remplace une fin absente ou future. Une fin déjà passée est
-      conservée lors d’un nouvel appel, qui renvoie aussi 204.
+    description: |
+      Le retrait conserve le consentement, sa trace et l’historique des données ; il empêche les accès futurs concernés.
+      Scope patient requis (403 sinon). Un consentement inexistant ou appartenant à un autre patient renvoie 404, sans distinguer les deux cas (BOLA).
+      La date courante UTC remplace une fin absente ou future. Une fin déjà passée est conservée lors d’un nouvel appel, qui renvoie aussi 204.
     x-caller: patient
     security:
       - bearerAuth:

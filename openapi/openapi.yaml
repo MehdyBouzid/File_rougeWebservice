@@ -157,13 +157,9 @@ x-pending-decisions:
   - Unités des mesures, éventuelles validations métier supplémentaires, bornes de période et corps
     de réponses définitifs. Les entiers, bornes numériques, propriétés obligatoires et refus des
     propriétés inconnues des mesures sont validés.
-  - Identification du simulateur et rattachement montre-patient pour patientId.
   - "Sécurité — bearerAuth et RS256 sont retenus ; le fournisseur d’identité et le flux OAuth
     (authorizationCode avec PKCE, clientCredentials) restent à valider. Aucun schéma oauth2 n’est
     déclaré."
-  - "Périmètre du consentement encore ouvert pour GET /alerts et PATCH /alerts/{alertId}. Le
-    contrôle est validé pour les lectures Patients et les quatre opérations Seuils ; absence de
-    consentement actif : 404 en accès direct, exclusion des patients de leur collection."
   - Corps JSON de confirmation du lot et URI canonique dans Location ; pas de nouvelle route
     inventée.
   - "Propositions à confirmer pour les alertes : valeurSeuil est la borne minimale ou maximale
