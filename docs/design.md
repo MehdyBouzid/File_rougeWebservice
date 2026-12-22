@@ -2,9 +2,13 @@
 
 ## 1. Présentation de l’architecture
 
-Veillo simule le télésuivi hospitalier de patients à domicile. Les données sont fictives ; le simulateur transmettra les mesures à l’API NestJS/TypeScript, qui les stockera dans PostgreSQL et gérera seuils, alertes et accès autorisés.
+Veillo simule le télésuivi hospitalier de patients à domicile.
 
-Ce document décrit le modèle et les décisions, pas un backend métier terminé. Le [README](../README.md) présente l’état réel et les commandes. **Aucun frontend n’est à développer par l’équipe** : une application mobile externe appellera l’API.
+Les données sont fictives ; le simulateur transmettra les mesures à l’API NestJS/TypeScript, qui les stockera dans PostgreSQL et gérera seuils, alertes et accès autorisés.
+
+Ce document décrit le modèle et les décisions, pas un backend métier terminé.
+
+Le [README](../README.md) présente l’état réel et les commandes. **Aucun frontend n’est à développer par l’équipe** : une application mobile externe appellera l’API.
 
 ## 2. Responsabilités des composants
 
@@ -36,9 +40,13 @@ Le MCD, réalisé avec Mocodo, comporte **6 entités et 8 associations**. Aucune
 - [MLD : tables et relations](images/veillo-mld.png).
 - [MPD : colonnes, types, contraintes et index PostgreSQL](images/veillo-mpd.png).
 
-**Table technique `lot_mesure` :** le MLD et le MPD comptent **9 tables** : les 6 entités, les 2 tables de jointure (`SUIVRE`, `RECEVOIR`) et `lot_mesure`. Cette dernière n’est pas une entité métier et n’apparaît pas au MCD, qui reste inchangé. Elle garantit l’idempotence de l’ingestion : la clé primaire est `batch_id` (`VARCHAR(255)`), avec `id_patient` en clé étrangère vers `PATIENT` et `created_at` (`TIMESTAMP WITH TIME ZONE`, non nul, `DEFAULT NOW()`). Un `batch_id` déjà reçu est refusé par un `409`.
+**Table technique `lot_mesure`** — le MLD et le MPD comptent **9 tables** : les 6 entités, les 2 tables de jointure (`SUIVRE`, `RECEVOIR`) et `lot_mesure`. Cette dernière n’est pas une entité métier et n’apparaît pas au MCD, qui reste inchangé.
 
-**Précision des types temporels du MPD :** `MESURE.horodatage`, `ALERTE.horodatage` et `LOT_MESURE.created_at` utilisent `TIMESTAMP WITH TIME ZONE` (instants). `CONSENTEMENT.date_debut` et `date_fin` utilisent `TIMESTAMP WITHOUT TIME ZONE`, avec la convention UTC du projet. `PATIENT.date_naissance` reste de type `DATE`. Ces précisions explicitent les migrations et Entities existantes, sans changer les colonnes ni les relations.
+Elle garantit l’idempotence de l’ingestion : la clé primaire est `batch_id` (`VARCHAR(255)`), avec `id_patient` en clé étrangère vers `PATIENT` et `created_at` (`TIMESTAMP WITH TIME ZONE`, non nul, `DEFAULT NOW()`). Un `batch_id` déjà reçu est refusé par un `409`.
+
+**Précision des types temporels du MPD** — `MESURE.horodatage`, `ALERTE.horodatage` et `LOT_MESURE.created_at` utilisent `TIMESTAMP WITH TIME ZONE` (instants). `CONSENTEMENT.date_debut` et `date_fin` utilisent `TIMESTAMP WITHOUT TIME ZONE`, avec la convention UTC du projet. `PATIENT.date_naissance` reste de type `DATE`.
+
+Ces précisions explicitent les migrations et Entities existantes, sans changer les colonnes ni les relations.
 
 Ces modèles décrivent la conception. L’existence des tables sur un poste se vérifie dans PostgreSQL et dans l’historique des migrations.
 
@@ -209,17 +217,23 @@ Chaque relevé contient obligatoirement `horodatage`, `frequenceCardiaque`, `spo
 - `spo2` : de `0` à `100`.
 - `pas` : de `0` à `2147483647`, depuis le relevé précédent.
 
-Zéro est accepté pour chaque mesure ; il ne signifie pas une donnée absente. Les maxima `32767` et `2147483647` sont des capacités PostgreSQL. La non-négativité et la borne SpO₂ à `100` reprennent les validations et contraintes SQL existantes, sans ajouter de règle médicale.
+Zéro est accepté pour chaque mesure ; il ne signifie pas une donnée absente. Les maxima `32767` et `2147483647` sont des capacités PostgreSQL.
 
-Le lot exige `patientId` et `batchId` sous forme de chaînes non vides, ainsi qu’un tableau `measurements` non vide. `batchId` est limité à 255 caractères (`VARCHAR(255)`), sans format UUID imposé. Les propriétés inconnues sont refusées dans le lot et dans chaque relevé. Aucun nettoyage automatique des chaînes n’est ajouté.
+La non-négativité et la borne SpO₂ à `100` reprennent les validations et contraintes SQL existantes, sans ajouter de règle médicale.
 
-**Justification :** aligner les échanges sur les DTO et le stockage existants évite qu’un lot déclaré conforme soit rejeté pour une contrainte non documentée. Les routes et l’atomicité du lot sont conservées.
+Le lot exige `patientId` et `batchId` sous forme de chaînes non vides, ainsi qu’un tableau `measurements` non vide. `batchId` est limité à 255 caractères (`VARCHAR(255)`), sans format UUID imposé.
+
+Les propriétés inconnues sont refusées dans le lot et dans chaque relevé. Aucun nettoyage automatique des chaînes n’est ajouté.
+
+**Justification** — aligner les échanges sur les DTO et le stockage existants évite qu’un lot déclaré conforme soit rejeté pour une contrainte non documentée. Les routes et l’atomicité du lot sont conservées.
 
 ### Représentation des patients
 
 La liste et le détail utilisent un seul DTO de sortie `Patient`, contenant uniquement `patientId`, `nom`, `prenom` et `dateNaissance`. La date de naissance aide le soignant à identifier le patient et à contextualiser son suivi.
 
-Cette représentation commune simplifie l’implémentation et limite les données exposées aux informations nécessaires. Le backend construit explicitement le DTO ; il ne renvoie ni l’Entity ni ses relations. La liste suit la [pagination des collections](#pagination-des-collections).
+Cette représentation commune simplifie l’implémentation et limite les données exposées aux informations nécessaires.
+
+Le backend construit explicitement le DTO ; il ne renvoie ni l’Entity ni ses relations. La liste suit la [pagination des collections](#pagination-des-collections).
 
 Les quatre propriétés sont obligatoires dans le JSON, même lorsque leur valeur est `null` :
 
@@ -243,7 +257,9 @@ La liste des consentements du patient connecté est un objet contenant un tablea
 
 Aucune autre propriété n’est admise dans un consentement ni dans `soignant`. Le Repository Consentement lit les données reliées, puis le backend construit explicitement le DTO de sortie, sans renvoyer l’Entity.
 
-**Justification :** l’identité minimale permet au patient d’identifier la personne concernée avant de retirer son consentement. Cette représentation imbriquée n’expose pas le profil complet du soignant : ni e-mail, ni spécialité, ni autres relations, et aucun endpoint Soignant n’est ajouté.
+**Justification** — l’identité minimale permet au patient d’identifier la personne concernée avant de retirer son consentement.
+
+Cette représentation imbriquée n’expose pas le profil complet du soignant : ni e-mail, ni spécialité, ni autres relations, et aucun endpoint Soignant n’est ajouté.
 
 Les dates sont des chaînes ISO 8601 UTC (format `date-time`) ou `null`. Les colonnes `TIMESTAMP WITHOUT TIME ZONE` existantes suivent la convention UTC, sans modification du MPD.
 
@@ -252,7 +268,9 @@ Les dates sont des chaînes ISO 8601 UTC (format `date-time`) ou `null`. Les col
 - **Retrait et écritures du soignant :** la création ou la modification d’un seuil et l’acquittement d’une alerte verrouillent les consentements actifs candidats du couple, dans leur transaction. Leur validité est réévaluée après l’attente du verrou ; un consentement retiré ou expiré ne permet plus l’écriture (`404` si aucun autre n’est actif). Si l’écriture a déjà acquis ses verrous, le retrait attend sa fin. Plusieurs consentements actifs sont admis et un seul encore valide suffit à fonder l’accès. Les lectures n’ont pas besoin de ce verrou.
 - **Lectures Patients :** `GET /patients` et `GET /patients/{patientId}` exigent à la fois le suivi et un consentement actif pour ce même couple patient–soignant. Le filtre précède pagination et comptage ; un détail inaccessible donne `404`.
 
-**Justification :** une règle temporelle commune évite un état stocké qui pourrait devenir obsolète. La conservation de la date de fin rend le retrait répétable sans effacer sa trace. `INACTIF` ne distingue pas expiration, retrait et début non atteint : le modèle ne les sépare pas.
+**Justification** — une règle temporelle commune évite un état stocké qui pourrait devenir obsolète.
+
+La conservation de la date de fin rend le retrait répétable sans effacer sa trace. `INACTIF` ne distingue pas expiration, retrait et début non atteint : le modèle ne les sépare pas.
 
 ### Seuils : accès et historique
 
@@ -260,7 +278,7 @@ Les dates sont des chaînes ISO 8601 UTC (format `date-time`) ou `null`. Les col
 - **Accès :** les quatre opérations exigent le suivi du patient et un consentement `ACTIF` pour le même couple patient–soignant. Sans accès, répondre `404`. Les écritures le vérifient dans leur transaction et verrouillent le consentement (voir [Retrait et écritures du soignant](#représentation-des-consentements)).
 - **Historique :** plusieurs seuils inactifs du même type sont autorisés pour un patient ; un seul peut être actif, selon l’index unique partiel existant.
 
-**Justification :** une liste simple suffit pour consulter la configuration du patient. La même règle d’accès protège lecture et écriture. Conserver les seuils inactifs préserve l’historique sans modifier le modèle de données.
+**Justification** — une liste simple suffit pour consulter la configuration du patient. La même règle d’accès protège lecture et écriture. Conserver les seuils inactifs préserve l’historique sans modifier le modèle de données.
 
 ### Pagination des collections
 
@@ -279,7 +297,9 @@ Les listes des patients, des mesures et des alertes partagent la même structure
 - **Liens :** ils conservent les filtres actifs. `next` et `prev` valent `null` lorsqu’aucune page correspondante n’existe. Au-delà de la dernière page, `items` est vide et `prev` désigne la dernière page existante.
 - **Accès :** le filtrage des données accessibles précède la pagination et le comptage. Les totaux ne doivent jamais révéler un objet hors périmètre.
 
-**Justification :** ce format et son [générateur de liens](../backend/src/common/http/pagination.util.ts) existaient déjà pour les mesures et les alertes. Les trois collections restent cohérentes sans réécriture, le client reçoit des liens prêts à suivre et l’offset permet d’atteindre directement une page. En contrepartie, une donnée ajoutée entre deux lectures peut décaler les éléments d’une page à l’autre.
+**Justification** — ce format et son [générateur de liens](../backend/src/common/http/pagination.util.ts) existaient déjà pour les mesures et les alertes.
+
+Les trois collections restent cohérentes sans réécriture, le client reçoit des liens prêts à suivre et l’offset permet d’atteindre directement une page. En contrepartie, une donnée ajoutée entre deux lectures peut décaler les éléments d’une page à l’autre.
 
 Cette décision ne s’applique pas aux listes des consentements et des seuils.
 
@@ -293,13 +313,17 @@ L’ordre est fixe, sans paramètre de tri dans l’API :
 | Mesures | `horodatage` décroissant, puis identifiant de la mesure croissant. |
 | Alertes | `horodatage` décroissant, puis `alertId` croissant. |
 
-**Justification :** l’ordre alphabétique permet au soignant de parcourir la liste de ses patients. Les mesures et alertes les plus récentes apparaissent en premier, selon le tri déjà implémenté. L’identifiant en dernier critère départage les égalités et garde un ordre stable entre les pages.
+**Justification** — l’ordre alphabétique permet au soignant de parcourir la liste de ses patients.
+
+Les mesures et alertes les plus récentes apparaissent en premier, selon le tri déjà implémenté. L’identifiant en dernier critère départage les égalités et garde un ordre stable entre les pages.
 
 Aucun classement personnalisé des accents et des majuscules n’est ajouté : leur ordre dépend de la configuration PostgreSQL.
 
 ### Cache HTTP des seuils : décisions retenues
 
-Ces décisions sont retenues dans le contrat. L’état d’implémentation des Seuils est dans [Routes et traitements présents](../backend/README.md#routes-et-traitements-présents). Le [contrat du cache](../openapi/cache/cache-contract.md) détaille les échanges.
+Ces décisions sont retenues dans le contrat. L’état d’implémentation des Seuils est dans [Routes et traitements présents](../backend/README.md#routes-et-traitements-présents).
+
+Le [contrat du cache](../openapi/cache/cache-contract.md) détaille les échanges.
 
 - **Périmètre :** le `GET` individuel, le `POST` et le `PATCH` d’un seuil renvoient un `ETag`. La liste des seuils n’en a pas pour l’instant.
 - **Validateur :** `ETag` fort calculé depuis la représentation, sans colonne de version.
@@ -318,7 +342,9 @@ Trois notions à distinguer :
 - **Autorisation :** vérifier ses permissions et ses droits sur les ressources demandées. Un scope précise les actions autorisées, pas les patients concernés.
 - **Consentement :** autorisation donnée par un patient à un soignant pour accéder à ses données.
 
-**Vérification du jeton, imposée par le TP S8 :** l’API vérifie les jetons et n’en émet aucun. Il n’y a ni route d’émission ni route publique. Elle vérifie la signature avec la clé publique (JWKS), impose côté serveur l’algorithme asymétrique RS256 et refuse `none`. Elle contrôle `exp`, `iss` et `aud`, et traduit toute erreur de vérification en `401` `application/problem+json`, jamais en `500`. L’identité (`sub`) et les droits viennent uniquement du jeton vérifié, jamais du corps ni d’un paramètre. Le backend contrôle ensuite le scope, les droits sur l’objet et le consentement à chaque accès concerné.
+**Vérification du jeton, imposée par le TP S8** — l’API vérifie les jetons et n’en émet aucun. Il n’y a ni route d’émission ni route publique. Elle vérifie la signature avec la clé publique (JWKS), impose côté serveur l’algorithme asymétrique RS256 et refuse `none`.
+
+Elle contrôle `exp`, `iss` et `aud`, et traduit toute erreur de vérification en `401` `application/problem+json`, jamais en `500`. L’identité (`sub`) et les droits viennent uniquement du jeton vérifié, jamais du corps ni d’un paramètre. Le backend contrôle ensuite le scope, les droits sur l’objet et le consentement à chaque accès concerné.
 
 Codes d’accès retenus, selon les exigences du formateur :
 
@@ -341,7 +367,7 @@ L’identité d’authentification est séparée de l’identité métier. Une t
 
 Aucune route ne gère ces associations. Écrire dans la table revient à accorder un accès.
 
-#### Réponses de refus (RFC 6750)
+### Réponses de refus (RFC 6750)
 
 | Situation | Statut | `WWW-Authenticate` |
 |---|---|---|
@@ -352,7 +378,7 @@ Aucune route ne gère ces associations. Écrire dans la table revient à accorde
 
 Les erreurs ne révèlent ni la cause précise du rejet, ni le jeton, ni le `sub`, ni l’existence d’une identité ou d’un objet.
 
-#### Évolutions prévues, non implémentées
+### Évolutions prévues, non implémentées
 
 - **MCD :** inchangé, il s’agit d’une donnée technique.
 - **MLD :** `identite_authentification (sub, type, #id_patient, #id_soignant)`, clé primaire `sub`.
@@ -378,7 +404,9 @@ Le consentement concerne l’accès du soignant aux données, pas leur collecte 
 
 Les réponses seront limitées aux données nécessaires. Aucune donnée de santé sensible ne devra figurer dans les logs, y compris dans les messages d’erreur.
 
-Pour le mobile, **Authorization Code avec PKCE reste une option recommandée à étudier**. Fournisseur et flux restent à valider. Le TP S8 permet de développer et tester sans serveur d’autorisation, avec des jetons de test ; brancher un serveur comme Keycloak y est optionnel.
+Pour le mobile, **Authorization Code avec PKCE reste une option recommandée à étudier**. Fournisseur et flux restent à valider.
+
+Le TP S8 permet de développer et tester sans serveur d’autorisation, avec des jetons de test ; brancher un serveur comme Keycloak y est optionnel.
 
 ## 8. Décisions restant à clarifier
 
@@ -398,7 +426,7 @@ Un soignant doit suivre le patient **et** disposer d’un consentement actif de 
 
 Sans consentement actif : `404` en accès direct, exclusion d’une collection.
 
-**État du code :** toutes les ressources appliquent la règle de consentement actif validée (`dateDebut` vide → `INACTIF`, instant UTC), dont les trois routes Alertes.
+**État du code** — toutes les ressources appliquent la règle de consentement actif validée (`dateDebut` vide → `INACTIF`, instant UTC), dont les trois routes Alertes.
 
 ### Cache HTTP des seuils
 
@@ -407,7 +435,7 @@ Les [décisions retenues](#cache-http-des-seuils--décisions-retenues) sont dans
 - l’algorithme de l’`ETag` et la sérialisation canonique, dont la normalisation des nombres ;
 - le traitement de `If-Match: *` et des en-têtes mal formés ;
 - la politique `Cache-Control`, qui doit tenir compte du retrait du consentement ;
-- les solutions techniques pour l’`ETag` ajouté par défaut par Express et pour l’ordre des erreurs face au `ValidationPipe`, décrits dans le [guide d’implémentation](../backend/src/common/cache/cache-implementation.md#risques-à-traiter-avant-le-raccordement).
+- les solutions techniques pour l’`ETag` ajouté par défaut par Express et pour l’ordre des erreurs face au `ValidationPipe`, décrits dans le [guide d’implémentation](../backend/src/common/cache/cache-implementation.md#protections-et-validation).
 
 ### Seuils
 

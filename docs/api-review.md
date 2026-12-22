@@ -1,6 +1,8 @@
 # Revue des réponses HTTP — Veillo
 
-Justification des statuts et des en-têtes retenus. Les [parcours API](api.md) donnent la vue d’ensemble ; les guides par ressource expliquent les JSON. Les [YAML OpenAPI](../openapi/openapi.yaml) restent la référence contractuelle.
+Justification des statuts et des en-têtes retenus. Les [parcours API](api.md) donnent la vue d’ensemble ; les guides par ressource expliquent les JSON.
+
+Les [YAML OpenAPI](../openapi/openapi.yaml) restent la référence contractuelle.
 
 ## Règles HTTP communes
 
@@ -20,7 +22,9 @@ Le consentement est vérifié à chaque accès concerné, selon le [périmètre 
 
 Les collections ne retournent que les objets accessibles, indépendamment des filtres. Sur Alertes, un filtre hors périmètre donne une liste vide en `200` ; `GET /patients` n’accepte que `page` et `size`.
 
-La pagination documentée utilise `page=0` et `size=50` par défaut, avec `size` compris entre `1` et `100`. Les patients, mesures et alertes partagent la même [structure de réponse](design.md#pagination-des-collections). Les listes des consentements et des seuils utilisent `items` sans pagination.
+La pagination documentée utilise `page=0` et `size=50` par défaut, avec `size` compris entre `1` et `100`.
+
+Les patients, mesures et alertes partagent la même [structure de réponse](design.md#pagination-des-collections). Les listes des consentements et des seuils utilisent `items` sans pagination.
 
 - **`400`** : corps ou paramètres invalides.
 - **`409`** : conflit documenté, par exemple lot déjà reçu, seuil actif existant ou alerte déjà traitée.
@@ -52,7 +56,9 @@ Références : [RFC 9110 — challenge d’authentification](https://www.rfc-edi
 
 Prism simule le contrat ; ses réponses forcées ne prouvent pas les règles métier. Ses [écarts observés](mock-prism.md#écarts-http-observés) et les preuves sont conservés dans le guide du mock.
 
-Le backend possède un [filtre RFC 9457](../backend/README.md#erreurs-http) et une [validation OpenAPI des réponses](../backend/README.md#validation-openapi-des-réponses). Ces mécanismes ne fournissent ni OAuth/JWT ni les contrôles d’accès métier.
+Le backend possède un [filtre RFC 9457](../backend/README.md#erreurs-http) et une [validation OpenAPI des réponses](../backend/README.md#validation-openapi-des-réponses).
+
+Ces mécanismes ne fournissent ni OAuth/JWT ni les contrôles d’accès métier.
 
 Les sections suivantes décrivent les comportements attendus ; l’[état du backend](../backend/README.md) distingue le codé du reste à raccorder.
 
@@ -63,7 +69,9 @@ Les sections suivantes décrivent les comportements attendus ; l’[état du bac
 - `404` : patient inexistant ou non autorisé pour l’émetteur.
 - `409` : `batchId` déjà enregistré, contenu identique ou différent ; aucune mesure supplémentaire.
 
-Les `401/403` concernent ici l’émetteur et son scope montre. Le [guide Mesures](../openapi/measurements/measurements-contract.md#4-réponses-http-prévues) précise les champs requis et les décisions restantes : identifiants, unités, bornes, stockage, corps du `201` et URI de `Location`.
+Les `401/403` concernent ici l’émetteur et son scope montre.
+
+Le [guide Mesures](../openapi/measurements/measurements-contract.md#4-réponses-http-prévues) précise les champs requis et les décisions restantes : identifiants, unités, bornes, stockage, corps du `201` et URI de `Location`.
 
 ## `GET /patients/{patientId}/measurements`
 
@@ -109,7 +117,9 @@ Les `401/403` concernent le soignant. Le [détail](../openapi/alerts/alerts-cont
 - `404` : alerte inexistante ou patient non suivi.
 - `409` : alerte déjà traitée ou transition interdite, y compris lors d’un nouvel appel.
 
-Les `401/403` concernent le soignant. Le suivi et un consentement actif sont requis, sinon `404`. La frontière `400/409` reste à préciser. Le statut commun de l’alerte ne définit pas d’acquittement individuel ; aucune réactivation n’est prévue. Voir les [points ouverts](../openapi/alerts/alerts-contract.md#points-à-valider).
+Les `401/403` concernent le soignant. Le suivi et un consentement actif sont requis, sinon `404`. La frontière `400/409` reste à préciser.
+
+Le statut commun de l’alerte ne définit pas d’acquittement individuel ; aucune réactivation n’est prévue. Voir les [points ouverts](../openapi/alerts/alerts-contract.md#points-à-valider).
 
 ## `GET /patients/me/consents`
 
@@ -122,7 +132,9 @@ Le [JSON de consultation](../openapi/consents/consents-contract.md#consulter-ses
 - `204` : retrait enregistré, sans corps.
 - `404` : consentement inexistant ou appartenant à un autre patient.
 
-Les `401/403` concernent le patient. Le retrait conserve le consentement, sa trace et l’historique des données, tout en bloquant les accès futurs concernés. Un [retrait répété](../openapi/consents/consents-contract.md#retirer-un-consentement) renvoie aussi `204` et conserve une date de fin déjà passée.
+Les `401/403` concernent le patient. Le retrait conserve le consentement, sa trace et l’historique des données, tout en bloquant les accès futurs concernés.
+
+Un [retrait répété](../openapi/consents/consents-contract.md#retirer-un-consentement) renvoie aussi `204` et conserve une date de fin déjà passée.
 
 ## `GET /patients/{patientId}/seuils`
 
@@ -167,4 +179,6 @@ Les `401/403` concernent le soignant. L’ordre contractuel retenu est :
 
 Après fusion du PATCH avec l’état conservé, le backend vérifie les bornes et l’unicité du seuil actif. Désactiver conserve le seuil ; patient et type de mesure ne sont pas modifiables.
 
-La [transaction prévue](../openapi/thresholds/thresholds-contract.md#requêtes-conditionnelles-etag) doit réunir contrôle de l’ETag et écriture. L’index unique partiel existe dans la migration ; cela ne prouve ni l’application locale du SQL ni le fonctionnement du PATCH.
+La [transaction prévue](../openapi/thresholds/thresholds-contract.md#requêtes-conditionnelles-etag) doit réunir contrôle de l’ETag et écriture.
+
+L’index unique partiel existe dans la migration ; cela ne prouve ni l’application locale du SQL ni le fonctionnement du PATCH.

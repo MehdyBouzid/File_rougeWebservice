@@ -26,7 +26,16 @@ openapi/
 └── openapi.bundle.yaml     # Contrat regroupé, généré
 ```
 
-Guides métier : [Mesures](measurements/measurements-contract.md), [Patients](patients/patients-contract.md), [Seuils](thresholds/thresholds-contract.md), [Alertes](alerts/alerts-contract.md), [Consentements](consents/consents-contract.md) et [Soignant](caregivers/caregivers-contract.md). Le [guide Cache](cache/cache-contract.md) décrit les échanges conditionnels. Le [guide Schemathesis](schemathesis/schemathesis.md) prépare les tests contractuels, avec la configuration [schemathesis.toml](schemathesis/schemathesis.toml).
+**Guides métier**
+
+- [Mesures](measurements/measurements-contract.md)
+- [Patients](patients/patients-contract.md)
+- [Seuils](thresholds/thresholds-contract.md)
+- [Alertes](alerts/alerts-contract.md)
+- [Consentements](consents/consents-contract.md)
+- [Soignant](caregivers/caregivers-contract.md)
+
+Le [guide Cache](cache/cache-contract.md) décrit les échanges conditionnels. Le [guide Schemathesis](schemathesis/schemathesis.md) prépare les tests contractuels, avec la configuration [schemathesis.toml](schemathesis/schemathesis.toml).
 
 ## Dans une ressource
 
@@ -66,7 +75,9 @@ Les sous-dossiers restent séparés, même avec un seul fichier. Un fichier peut
 
 Les composants propres à une ressource restent dans cette ressource. Par exemple, `AlertStatus` appartient aux alertes, tandis que `MeasurementType` est commun aux alertes et aux seuils.
 
-**[security/components/security.yaml](security/components/security.yaml)** définit Bearer/JWT. Les scopes `montre`, `patient` et `soignant` sont déclarés dans le bloc `security` des opérations. Fournisseur et flux OAuth restent à valider.
+**[security/components/security.yaml](security/components/security.yaml)** définit Bearer/JWT.
+
+Les scopes `montre`, `patient` et `soignant` sont déclarés dans le bloc `security` des opérations. Fournisseur et flux OAuth restent à valider.
 
 **[cache/](cache/cache-contract.md)** centralise les requêtes conditionnelles des seuils :
 

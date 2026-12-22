@@ -30,7 +30,9 @@ npm --prefix backend run test:integration -- --runInBand
 npm --prefix backend run test:e2e
 ```
 
-Les suites actuelles fonctionnent sans PostgreSQL réel. L’intégration Jest vérifie l’assemblage NestJS avec un double de connexion et découvre les fichiers `*.int-spec.ts` de [backend/test/integration](../../backend/test/integration/). Six fichiers de tests métier (Patients, Seuils, Alertes, Consentements et deux fichiers Mesures) ne contiennent que des `it.todo`.
+Les suites actuelles fonctionnent sans PostgreSQL réel. L’intégration Jest vérifie l’assemblage NestJS avec un double de connexion et découvre les fichiers `*.int-spec.ts` de [backend/test/integration](../../backend/test/integration/).
+
+Six fichiers de tests métier (Patients, Seuils, Alertes, Consentements et deux fichiers Mesures) ne contiennent que des `it.todo`.
 
 Les tests métier avec persistance restent à développer selon le [guide d’intégration](integration-testing.md#tests-métier-à-développer).
 
@@ -86,19 +88,27 @@ Cette suite est distincte de Jest et ne nécessite pas PostgreSQL.
 
 ## Contrôler les migrations avec PostgreSQL
 
-**Commande séparée des suites standards.** Elle exige un build préalable, PostgreSQL joignable, les variables de connexion chargées et un utilisateur autorisé à créer une base. L’historique `veillo_migrations` doit exister dans la base de référence pour permettre sa lecture initiale.
+**Commande séparée des suites standards.** Elle exige un build préalable, PostgreSQL joignable, les variables de connexion chargées et un utilisateur autorisé à créer une base.
+
+L’historique `veillo_migrations` doit exister dans la base de référence pour permettre sa lecture initiale.
 
 ```bash
 npm --prefix backend run build
 npm --prefix backend run test:migrations:postgres
 ```
 
-Le [script](../../backend/test/integration/persistence/test-migrations-postgres.mjs) crée une base isolée, teste une migration technique temporaire et son retour arrière, puis vérifie les tables et l’historique de la base de référence. Il conserve la base de test et ne valide pas les migrations métier.
+Le [script](../../backend/test/integration/persistence/test-migrations-postgres.mjs) crée une base isolée, teste une migration technique temporaire et son retour arrière, puis vérifie les tables et l’historique de la base de référence.
 
-Cette commande ne charge pas automatiquement le `.env` racine. La [configuration de connexion](../docker.md) doit être disponible avant son lancement. Le script exige un PostgreSQL accessible ; les suites Jest sans base ne le remplacent pas.
+Il conserve la base de test et ne valide pas les migrations métier.
+
+Cette commande ne charge pas automatiquement le `.env` racine. La [configuration de connexion](../docker.md) doit être disponible avant son lancement.
+
+Le script exige un PostgreSQL accessible ; les suites Jest sans base ne le remplacent pas.
 
 ## Tests contractuels et prochaines étapes
 
 Le [guide Schemathesis](../../openapi/schemathesis/schemathesis.md) conserve les commandes propres aux essais contractuels sur Prism et au passage vers le backend réel.
 
-Restent à développer : l’environnement isolé des tests métier, les scénarios d’intégration et leur automatisation en CI. Les [règles d’isolation](integration-testing.md#isoler-et-réinitialiser-les-données) s’appliquent avant toute écriture de test sur le backend.
+Restent à développer : l’environnement isolé des tests métier, les scénarios d’intégration et leur automatisation en CI.
+
+Les [règles d’isolation](integration-testing.md#isoler-et-réinitialiser-les-données) s’appliquent avant toute écriture de test sur le backend.

@@ -2,7 +2,9 @@
 
 Le soignant retrouve les patients qu’il suit et consulte leurs informations. L’association `SUIVRE` définit ce périmètre ; être authentifié ne donne pas accès à tous les patients.
 
-Le Repository filtre par suivi et consentement actif. État d’implémentation (routes, [Guard Patients](../../backend/src/features/patients/guards/patients-access.guard.ts)) : [Routes et traitements présents](../../backend/README.md#routes-et-traitements-présents).
+Le Repository filtre par suivi et consentement actif.
+
+État d’implémentation (routes, [Guard Patients](../../backend/src/features/patients/guards/patients-access.guard.ts)) : [Routes et traitements présents](../../backend/README.md#routes-et-traitements-présents).
 
 Sources : [opérations patients](paths/patients.yaml), schémas `Patient` et `PatientPage` dans [schemas.yaml](components/schemas/schemas.yaml).
 
@@ -16,13 +18,19 @@ Les succès utilisent `application/json`. Les erreurs suivent `application/probl
 soignant authentifié → scope soignant → suivi et consentement actif → patients accessibles
 ```
 
-Les deux lectures exigent un consentement actif selon la [règle commune](../../docs/design.md#représentation-des-consentements). Son absence exclut le patient de la liste avant pagination et comptage, ou donne `404` pour le détail.
+Les deux lectures exigent un consentement actif selon la [règle commune](../../docs/design.md#représentation-des-consentements).
+
+Son absence exclut le patient de la liste avant pagination et comptage, ou donne `404` pour le détail.
 
 ## Représentation commune Patient
 
-Chaque patient de la liste et le détail utilisent les mêmes quatre champs : `patientId`, `nom`, `prenom` et `dateNaissance`. La [décision de conception](../../docs/design.md#représentation-des-patients) en précise la justification.
+Chaque patient de la liste et le détail utilisent les mêmes quatre champs : `patientId`, `nom`, `prenom` et `dateNaissance`.
 
-Le backend construit un DTO de sortie explicite, sans retourner l’Entity, les suivis, les consentements ou les mesures. Le schéma `Patient` exige les quatre propriétés et refuse les propriétés supplémentaires. Une propriété obligatoire doit être présente, même si sa valeur est `null`.
+La [décision de conception](../../docs/design.md#représentation-des-patients) en précise la justification.
+
+Le backend construit un DTO de sortie explicite, sans retourner l’Entity, les suivis, les consentements ou les mesures.
+
+Le schéma `Patient` exige les quatre propriétés et refuse les propriétés supplémentaires. Une propriété obligatoire doit être présente, même si sa valeur est `null`.
 
 - `patientId` : chaîne UUID, jamais `null`.
 - `nom` et `prenom` : chaînes de 100 caractères maximum ou `null`.
@@ -65,7 +73,9 @@ La collection ne contient jamais un patient non suivi. La réponse `PatientPage`
 }
 ```
 
-Le filtrage des patients accessibles précède la pagination et le comptage. La liste est [triée](../../docs/design.md#tri-des-collections-paginées) par `nom`, puis `prenom`, puis `patientId`, en ordre croissant ; les valeurs `null` viennent en dernier. Aucun paramètre ne change cet ordre.
+Le filtrage des patients accessibles précède la pagination et le comptage.
+
+La liste est [triée](../../docs/design.md#tri-des-collections-paginées) par `nom`, puis `prenom`, puis `patientId`, en ordre croissant ; les valeurs `null` viennent en dernier. Aucun paramètre ne change cet ordre.
 
 **Réponses prévues**
 

@@ -17,7 +17,9 @@ PATCH /patients/{patientId}/seuils/{seuilId} → modifier ou désactiver : 200 +
 
 Les quatre opérations exigent le scope soignant et le suivi du patient. Une authentification absente ou invalide donne `401` ; un rôle ou scope insuffisant donne `403`. Un patient inexistant ou non suivi donne `404`.
 
-Un consentement `ACTIF` du patient envers ce soignant est obligatoire pour les quatre routes ; sinon `404`. Le PATCH vérifie cet accès dans sa transaction. Les succès avec un corps utilisent `application/json` ; les erreurs utilisent `application/problem+json`.
+Un consentement `ACTIF` du patient envers ce soignant est obligatoire pour les quatre routes ; sinon `404`.
+
+Le PATCH vérifie cet accès dans sa transaction. Les succès avec un corps utilisent `application/json` ; les erreurs utilisent `application/problem+json`.
 
 ## Règles communes
 
@@ -39,7 +41,7 @@ Authorization: Bearer <jeton>
 
 Chaque élément correspond à `Threshold`, décrit ci-dessous. La réponse est un objet `{ "items": [...] }`, sans pagination, contenant les seuils actifs et inactifs. Cette route n’a pas d’`ETag`.
 
-**Réponses :** `200` pour la liste ; `401`, `403` et `404` selon les règles d’accès communes.
+**Réponses** — `200` pour la liste ; `401`, `403` et `404` selon les règles d’accès communes.
 
 ## Lire un seuil
 
@@ -169,7 +171,9 @@ Les bornes restent inchangées et le seuil est conservé. Le `200` renvoie le `T
 
 ## Requêtes conditionnelles (ETag)
 
-L’`ETag` est un validateur fort calculé depuis les six champs de `Threshold`, sans colonne de version. Il change lorsque la représentation change. Les comparaisons et exemples HTTP sont centralisés dans le [guide du cache](../cache/cache-contract.md).
+L’`ETag` est un validateur fort calculé depuis les six champs de `Threshold`, sans colonne de version. Il change lorsque la représentation change.
+
+Les comparaisons et exemples HTTP sont centralisés dans le [guide du cache](../cache/cache-contract.md).
 
 **Écriture côté backend**
 
@@ -188,9 +192,13 @@ COMMIT                → renvoyer le JSON et son ETag
 
 **Unicité du seuil actif**
 
-Le verrou d’une ligne ne protège pas deux seuils différents du même patient et du même type. L’index unique partiel `uq_seuil_actif_patient_type` garantit donc l’unicité sur `(id_patient, type_mesure) WHERE actif`. Le Service traduit une violation PostgreSQL `23505` en `409`.
+Le verrou d’une ligne ne protège pas deux seuils différents du même patient et du même type.
 
-Le SQL de la table, des contrôles de bornes et de l’index existe dans [CreateThresholds](../../backend/src/persistence/migrations/1794929035069-CreateThresholds.ts). Cela ne prouve pas que la migration a été appliquée sur chaque poste, ni que le PATCH ou le cache HTTP fonctionne.
+L’index unique partiel `uq_seuil_actif_patient_type` garantit donc l’unicité sur `(id_patient, type_mesure) WHERE actif`. Le Service traduit une violation PostgreSQL `23505` en `409`.
+
+Le SQL de la table, des contrôles de bornes et de l’index existe dans [CreateThresholds](../../backend/src/persistence/migrations/1794929035069-CreateThresholds.ts).
+
+Cela ne prouve pas que la migration a été appliquée sur chaque poste, ni que le PATCH ou le cache HTTP fonctionne.
 
 ## Points à valider
 
@@ -201,6 +209,8 @@ Le SQL de la table, des contrôles de bornes et de l’index existe dans [Create
 
 Les [décisions d’accès, de liste et d’historique](../../docs/design.md#seuils--accès-et-historique) sont validées.
 
-**Ordre contractuel retenu :** `401 → 403 → 404 → 428 → 412 → 400 ou 409`. Le Service diffère la validation du corps du PATCH après le contrôle des préconditions. Le raccordement du cache reste nécessaire pour vérifier les échanges HTTP réels. Voir la [revue HTTP](../../docs/api-review.md#patch-patientspatientidseuilsseuilid).
+**Ordre contractuel retenu** — `401 → 403 → 404 → 428 → 412 → 400 ou 409`. Le Service diffère la validation du corps du PATCH après le contrôle des préconditions.
+
+Le raccordement du cache reste nécessaire pour vérifier les échanges HTTP réels. Voir la [revue HTTP](../../docs/api-review.md#patch-patientspatientidseuilsseuilid).
 
 Prism ne vérifie ni la comparaison des bornes, ni la persistance, ni les conflits.

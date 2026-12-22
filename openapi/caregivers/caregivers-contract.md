@@ -1,6 +1,8 @@
 # Soignant — Décision V1
 
-Le soignant est une entité du modèle métier et un appelant authentifié. En V1, aucun besoin ne justifie d’exposer son profil complet : **pas de schéma de profil ni d’endpoint Soignant dédié**. Seule une [identité minimale](#identité-minimale-dans-les-consentements) apparaît dans les consentements.
+Le soignant est une entité du modèle métier et un appelant authentifié. En V1, aucun besoin ne justifie d’exposer son profil complet : **pas de schéma de profil ni d’endpoint Soignant dédié**.
+
+Seule une [identité minimale](#identité-minimale-dans-les-consentements) apparaît dans les consentements.
 
 ## Son rôle dans Veillo
 
@@ -14,9 +16,13 @@ Les [routes actuelles](../../docs/api.md) servent à consulter ou gérer les don
 
 ## Identité minimale dans les consentements
 
-`GET /patients/me/consents` imbrique dans chaque consentement un objet `soignant` limité à `soignantId`, `nom` et `prenom`, pour que le patient identifie la personne avant un retrait. Le [schéma `ConsentCaregiver`](../consents/components/schemas/schemas.yaml) refuse toute autre propriété.
+`GET /patients/me/consents` imbrique dans chaque consentement un objet `soignant` limité à `soignantId`, `nom` et `prenom`, pour que le patient identifie la personne avant un retrait.
 
-Cette représentation imbriquée **n’est pas une exposition complète du profil** : l’e-mail, la spécialité et les autres relations restent masqués, et aucune route ne permet de consulter un soignant. La [conception](../../docs/design.md#représentation-des-consentements) en donne la justification.
+Le [schéma `ConsentCaregiver`](../consents/components/schemas/schemas.yaml) refuse toute autre propriété.
+
+Cette représentation imbriquée **n’est pas une exposition complète du profil** : l’e-mail, la spécialité et les autres relations restent masqués, et aucune route ne permet de consulter un soignant.
+
+La [conception](../../docs/design.md#représentation-des-consentements) en donne la justification.
 
 ## Ce que le backend doit vérifier
 
@@ -31,7 +37,9 @@ consentement requis mais absent ou retiré → 404
 
 Le consentement est requis pour les patients, les mesures, les alertes et les seuils : voir le [périmètre](../../docs/design.md#périmètre-du-contrôle-du-consentement).
 
-Le lien avec `SOIGNANT` passe par l’[identité d’authentification](../../docs/design.md#identité-dauthentification). Le Service Soignants porte le contrôle de suivi et de consentement actif utilisé par la consultation des mesures et la sélection des destinataires d’alertes. État d’implémentation : [Routes et traitements présents](../../backend/README.md#routes-et-traitements-présents).
+Le lien avec `SOIGNANT` passe par l’[identité d’authentification](../../docs/design.md#identité-dauthentification).
+
+Le Service Soignants porte le contrôle de suivi et de consentement actif utilisé par la consultation des mesures et la sélection des destinataires d’alertes. État d’implémentation : [Routes et traitements présents](../../backend/README.md#routes-et-traitements-présents).
 
 ## Si un profil devient nécessaire
 

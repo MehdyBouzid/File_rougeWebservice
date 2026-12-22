@@ -12,7 +12,7 @@ Redocly suit les `$ref` puis regroupe leur contenu. Le bundle peut garder des `$
 
 ## Générer et mettre à jour
 
-**Prérequis :** Node.js 22, npm avec `npx` et un terminal ouvert à la racine du dépôt. Le premier téléchargement des outils peut nécessiter un accès réseau.
+**Prérequis** — Node.js 22, npm avec `npx` et un terminal ouvert à la racine du dépôt. Le premier téléchargement des outils peut nécessiter un accès réseau.
 
 Régénérer le bundle après chaque modification des sources :
 
@@ -20,7 +20,7 @@ Régénérer le bundle après chaque modification des sources :
 npx @redocly/cli bundle openapi/openapi.yaml -o openapi/openapi.bundle.yaml
 ```
 
-**Résultat attendu :** la commande termine sans erreur et met à jour `openapi/openapi.bundle.yaml`.
+**Résultat attendu** — la commande termine sans erreur et met à jour `openapi/openapi.bundle.yaml`.
 
 Si elle signale une `$ref` introuvable, vérifier le chemin et le nom de la définition dans le fichier source. Corriger cette référence avant de continuer.
 

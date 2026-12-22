@@ -31,7 +31,9 @@ La même URL fournit une représentation différente selon le format demandé. �
 
 ### Requête HAPI FHIR
 
-La collection Bruno interroge aussi `GET /baseR4/Patient?_count=1` sur le serveur public HAPI FHIR, avec `Accept: application/fhir+json`. Le compte rendu historique déclare une réponse **200 OK**, et la collection vérifie `resourceType === "Bundle"`.
+La collection Bruno interroge aussi `GET /baseR4/Patient?_count=1` sur le serveur public HAPI FHIR, avec `Accept: application/fhir+json`.
+
+Le compte rendu historique déclare une réponse **200 OK**, et la collection vérifie `resourceType === "Bundle"`.
 
 FHIR est un standard d’échange de données de santé. Cet exercice est distinct des appels httpbin et ne constitue pas une intégration FHIR dans Veillo.
 
@@ -76,16 +78,20 @@ Le dernier appel renvoie un corps PNG binaire. Pour consulter uniquement les en-
 
 La requête [05-fhir-patient.bru](../bruno/05-fhir-patient.bru) appelle `GET https://hapi.fhir.org/baseR4/Patient?_count=1` avec `Accept: application/fhir+json`.
 
-Pour tester le PNG dans la requête 04, remplacer temporairement `Accept` par `image/png`, puis contrôler le statut 200 et `Content-Type: image/png`. L’assertion SVG échouera avec cette variante ; rétablir `Accept: image/svg+xml` avant de relancer la collection.
+Pour tester le PNG dans la requête 04, remplacer temporairement `Accept` par `image/png`, puis contrôler le statut 200 et `Content-Type: image/png`.
+
+L’assertion SVG échouera avec cette variante ; rétablir `Accept: image/svg+xml` avant de relancer la collection.
 
 ## 5. Résultats et preuves
 
 Les résultats curl consignés décrivent les statuts et en-têtes des exercices ci-dessus. Les tailles peuvent varier ; les réponses sont résumées sans adresse IP.
 
-**Bruno :** cinq requêtes et neuf assertions vérifient les statuts, `args.patient === "42"`, `json.frequenceCardiaque === 72`, `Content-Type: image/svg+xml` et `resourceType === "Bundle"` pour HAPI FHIR.
+**Bruno** — cinq requêtes et neuf assertions vérifient les statuts, `args.patient === "42"`, `json.frequenceCardiaque === 72`, `Content-Type: image/svg+xml` et `resourceType === "Bundle"` pour HAPI FHIR.
 
-**Résultat attendu :** neuf assertions réussies, avec `200` pour les requêtes 01, 02, 04 et 05, et `404` pour la requête 03. Les services externes doivent être disponibles.
+**Résultat attendu** — neuf assertions réussies, avec `200` pour les requêtes 01, 02, 04 et 05, et `404` pour la requête 03. Les services externes doivent être disponibles.
 
-**Portée des preuves :** le compte rendu déclare cinq requêtes et neuf assertions réussies, sans rapport versionné confirmant ce résultat. Les appels n’ont pas été rejoués pour cette révision. Le PNG est consigné avec curl ; sa vérification manuelle dans Bruno n’est pas confirmée, car les comptes rendus se contredisent. Seul le SVG y est testé automatiquement. Les captures [Prism](mock-prism.md#résultats-et-preuves) concernent le TP3.
+**Portée des preuves** — le compte rendu déclare cinq requêtes et neuf assertions réussies, sans rapport versionné confirmant ce résultat. Les appels n’ont pas été rejoués pour cette révision.
+
+Le PNG est consigné avec curl ; sa vérification manuelle dans Bruno n’est pas confirmée, car les comptes rendus se contredisent. Seul le SVG y est testé automatiquement. Les captures [Prism](mock-prism.md#résultats-et-preuves) concernent le TP3.
 
 Le [README](../README.md#5-tp1--initialisation-et-découverte-http) présente les livrables du TP1.
