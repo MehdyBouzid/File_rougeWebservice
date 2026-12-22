@@ -25,7 +25,7 @@ Schemathesis peut explorer exemples, valeurs limites, données invalides et ench
 - Le contrat est dans [openapi/](..) ; utiliser le [bundle généré](../openapi.bundle.yaml), sans le modifier manuellement.
 - Les routes sont fermées en `401` tant que JWT n’est pas raccordé : voir l’[état du backend](../../backend/README.md#routes-et-traitements-présents).
 - Les tests sont regroupés dans [backend/test/](../../backend/test). L’intégration Jest vérifie l’assemblage avec un double PostgreSQL ; les tests d’intégration métier restent à développer. `--passWithNoTests` est conservé : vérifier le nombre de tests, pas seulement le code de sortie.
-- La configuration et le guide sont regroupés dans ce dossier. Le workflow est réservé mais son job est désactivé ; aucune automatisation des tests n’est opérationnelle.
+- Le job `contract` du workflow [ci.yml](../../.github/workflows/ci.yml) lance le backend et Schemathesis sur les pull requests et les pushs. Le workflow séparé [schemathesis.yml](../../.github/workflows/schemathesis.yml) reste un emplacement manuel désactivé.
 - Les résultats et limites Prism/Bruno sont dans [mock-prism.md](../../docs/mock-prism.md#résultats-et-preuves).
 
 Le backend [contrôle déjà ses réponses JSON](../../backend/README.md#validation-openapi-des-réponses) avec `express-openapi-validator`. Schemathesis complète ce contrôle depuis l’extérieur : il peut générer des requêtes, examiner les headers et révéler des chemins non couverts par les tests écrits à la main.
@@ -34,13 +34,12 @@ Le backend [contrôle déjà ses réponses JSON](../../backend/README.md#validat
 
 - [schemathesis.md](schemathesis.md) : ce guide, les commandes, le diagnostic et les limites.
 - [schemathesis.toml](schemathesis.toml) : configuration native de Schemathesis 4.33.4. Elle conserve le contrôle JSON des réponses, déjà actif par défaut, sans recopier les schémas OpenAPI.
-- [schemathesis.yml](../../.github/workflows/schemathesis.yml) : emplacement du futur workflow. Il ne se déclenche que manuellement et son job est toujours désactivé. Il n’exécute aucun test et ne constitue pas une preuve de CI.
+- [ci.yml](../../.github/workflows/ci.yml) : job `contract` actif, avec PostgreSQL, build du backend et Schemathesis.
+- [schemathesis.yml](../../.github/workflows/schemathesis.yml) : emplacement manuel désactivé, sans exécution de tests.
 
 Le contrat reste [le parent existant](../openapi.yaml) et son [bundle généré](../openapi.bundle.yaml). Aucun contrat spécifique aux tests n’est nécessaire.
 
 La configuration ne fixe ni URL cible, ni jeton, ni exclusion de contrôle. La commande Prism ci-dessous fournit ces options pour le mock uniquement. Depuis la racine, le fichier de configuration doit être indiqué explicitement ; il est aussi accessible dans le volume Docker `/openapi`.
-
-Le collègue responsable devra préparer l’environnement backend isolé, les identités de test, le périmètre des opérations, les rapports et le job CI. Les décisions non validées restent ouvertes.
 
 ## Préparer les outils
 
@@ -153,9 +152,7 @@ Ne pas conserver automatiquement les exclusions Prism. Le backend doit respecter
 
 La CI doit rejouer les tests sur les contributions et signaler les régressions. Un échec Schemathesis renvoie un code non nul et fait échouer le job.
 
-**Le workflow réservé reste inactif.** Le collègue devra remplacer son job désactivé par un parcours vérifié avant activation. Le parcours envisagé commence par Prism sur un runner Linux ; les tests NestJS/PostgreSQL nécessiteront un environnement isolé.
-
-Le futur job devra démarrer sa cible, attendre qu’elle réponde, puis lancer Schemathesis. Les exclusions Prism ne doivent pas être reprises automatiquement sur le backend. Les branches déclenchant la CI et le périmètre du job restent à valider.
+Le job `contract` de [ci.yml](../../.github/workflows/ci.yml) démarre PostgreSQL, construit et démarre le backend, attend le endpoint de santé, puis exécute Schemathesis dans Docker. Il s’exécute sur les pushs et pull requests. Les exclusions Prism ne sont pas reprises automatiquement sur le backend. Le workflow séparé [schemathesis.yml](../../.github/workflows/schemathesis.yml) reste désactivé.
 
 Pour exporter les résultats, les options `--report junit --report-dir <dossier>` existent dans l’aide consultée, mais l’export n’a pas été testé. Ne pas versionner `schemathesis-report/` ni `schema-coverage.html`, et ne pas publier de secrets ou de données de santé dans les rapports.
 

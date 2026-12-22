@@ -171,20 +171,20 @@ Les bornes restent inchangées et le seuil est conservé. Le `200` renvoie le `T
 
 L’`ETag` est un validateur fort calculé depuis les six champs de `Threshold`, sans colonne de version. Il change lorsque la représentation change. Les comparaisons et exemples HTTP sont centralisés dans le [guide du cache](../cache/cache-contract.md).
 
-**Écriture prévue côté backend**
+**Écriture côté backend**
 
 Vérifier l’`ETag` puis écrire séparément laisserait une autre modification s’intercaler. Le PATCH devra utiliser une seule transaction :
 
 ```text
 BEGIN
   SELECT … FOR UPDATE → verrouiller et lire le seuil ; absent : 404
-  vérifier l’ETag     → différent de If-Match : 412
+  vérifier l’ETag     → absent : 428, différent de If-Match : 412
   valider et modifier → bornes invalides : 400 ; conflit actif : 409
 COMMIT                → renvoyer le JSON et son ETag
 ```
 
 - **Isolation :** `READ COMMITTED`. Une écriture concurrente attend le verrou, puis relit l’état validé.
-- **`If-Match` :** la vérification se place sur l’état verrouillé, avant toute validation du corps et toute écriture. Elle reste à raccorder ; en attendant, le PATCH n’écrit pas et lève une exception technique `501`, qui n’est pas un comportement contractuel. L’[état d’implémentation](../../backend/README.md#routes-et-traitements-présents) est centralisé dans le guide backend.
+- **`If-Match` :** le Service vérifie l’ETag fort sur l’état verrouillé, avant toute validation du corps et toute écriture. L’[état d’implémentation](../../backend/README.md#routes-et-traitements-présents) est centralisé dans le guide backend.
 
 **Unicité du seuil actif**
 
@@ -195,7 +195,7 @@ Le SQL de la table, des contrôles de bornes et de l’index existe dans [Create
 ## Points à valider
 
 - Types et formats des identifiants, unités et bornes numériques métier. Les colonnes `NUMERIC(6, 2)` existantes arrondissent les valeurs enregistrées ; une capacité de stockage dépassée est refusée en `400`.
-- Algorithme de l’`ETag`, sérialisation canonique et traitement de `If-Match: *`. L’`ETag` de collection n’est pas retenu.
+- L’`ETag` de collection n’est pas retenu ; les autres décisions de cache sont dans le [contrat du cache](../cache/cache-contract.md#décisions-restant-à-valider).
 - Déclenchement d’une alerte aux bornes et modalités d’application de `actif`.
 - Modalités [OAuth/JWT](../security/components/security.yaml).
 

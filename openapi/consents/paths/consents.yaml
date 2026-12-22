@@ -3,6 +3,7 @@ collection:
     tags:
       - Consentements
     operationId: listMyConsents
+    deprecated: true
     summary: Consulter les consentements donnés par le patient connecté.
     description: Scope patient requis (403 sinon). Les consentements sont ceux du patient identifié par
       son authentification ; la collection ne contient jamais ceux d’un autre patient.
@@ -22,6 +23,7 @@ item:
     tags:
       - Consentements
     operationId: withdrawConsent
+    deprecated: true
     summary: Retirer un consentement précédemment donné pour mettre fin aux accès concernés.
     description: Le retrait conserve le consentement, sa trace et l’historique des données ; il empêche
       les accès futurs concernés. Scope patient requis (403 sinon). Un consentement inexistant ou

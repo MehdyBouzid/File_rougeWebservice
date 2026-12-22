@@ -223,10 +223,10 @@ Le guide backend détaille aussi les [erreurs HTTP](backend/README.md#erreurs-ht
 
 Faire évoluer l’API sans casser les clients existants, optimiser les échanges HTTP et protéger les modifications concurrentes. Le contrat des requêtes conditionnelles est défini ; son implémentation reste à réaliser.
 
-- [Contrat du cache HTTP](openapi/cache/cache-contract.md) : ETag, préconditions, réponses `304/412/428` et précautions d’accès aux données.
+- [Contrat du cache HTTP](openapi/cache/cache-contract.md) : ETag, préconditions, réponses `304/412/428`, précautions d’accès et décisions restantes.
 - [Composants OpenAPI du cache](openapi/cache/components/) : paramètres, en-têtes, réponses et exemples partagés à consulter pour faire évoluer ce contrat.
 - [Opérations Seuils](openapi/thresholds/paths/seuils.yaml) : références du cache dans les opérations HTTP concernées.
 - [Contrat des seuils](openapi/thresholds/thresholds-contract.md) : règles métier et protection des modifications concurrentes.
-- [Guide d’implémentation du cache](backend/src/common/cache/cache-implementation.md) : fichiers à compléter, tests et raccordement aux Controllers et Services.
-- [Gestion des ETag](backend/src/common/cache/etag.util.ts) : génération et comparaison des ETag, à implémenter.
+- [Guide du cache](backend/src/common/cache/cache-implementation.md) : implémentation, contrôles d’accès et tests.
+- [Gestion des ETag](backend/src/common/cache/etag.util.ts) : génération et comparaison des ETag forts.
 - [Commandes de test](docs/tests/test-commands.md) : commandes et prérequis pour exécuter les tests.

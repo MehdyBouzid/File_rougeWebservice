@@ -2,18 +2,20 @@ ifMatch:
   name: If-Match
   in: header
   required: false
-  description: ETag du seuil lu précédemment. Exigé par le backend ; son absence donne 428 et une
-    valeur qui ne correspond plus à l’état courant donne 412. Déclaré facultatif ici pour que 428
-    reste atteignable, sinon un outil de validation rejetterait la requête avant le backend.
+  description: ETag fort du seuil lu précédemment. Exigé par le backend ; son absence donne 428 et
+    un tag faible, périmé ou mal formé donne 412. Une liste de tags forts ou * est acceptée. Déclaré
+    facultatif ici pour que 428 reste atteignable, sinon un outil de validation rejetterait la
+    requête avant le backend.
   schema:
     type: string
-  example: '"4b1f0c9e7a3d2e58"'
+  example: '"6498ba75f75d90c189ed5a2bd563d4e58aa21e98d3773ce4e74a5b0f1ac18fd1"'
 ifNoneMatch:
   name: If-None-Match
   in: header
   required: false
-  description: ETag déjà détenu par le client. S’il correspond à l’état courant, la réponse est 304
-    sans corps (comparaison faible, RFC 9110).
+  description: ETag déjà détenu par le client. Un tag correspondant, même faible, une liste
+    correspondante ou * donne 304 sans corps (comparaison faible, RFC 9110). Un tag mal formé ne
+    correspond pas.
   schema:
     type: string
-  example: '"4b1f0c9e7a3d2e58"'
+  example: '"6498ba75f75d90c189ed5a2bd563d4e58aa21e98d3773ce4e74a5b0f1ac18fd1"'
