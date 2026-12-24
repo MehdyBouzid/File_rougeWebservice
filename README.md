@@ -235,11 +235,35 @@ Faire évoluer l’API sans casser les clients existants, optimiser les échange
 
 ## 11. TP8 — Authentification et autorisation
 
-Vérifier l’identité des appelants et limiter leurs accès : l’API valide des jetons JWT signés en RS256 et n’en émet aucun (Resource Server). La conception est validée et le contrat OpenAPI reste à finaliser ; la vérification des jetons et les contrôles d’autorisation restent à implémenter.
+Vérifier l’identité des appelants et limiter leurs accès : l’API valide des jetons JWT signés en RS256 et n’en émet aucun (Resource Server).
+
+**Avancement**
+
+- **Conception validée** : sécurité, identité d’authentification, contrat OpenAPI et guide du contrat.
+- **Squelette architectural** : module, classes et entité déclarées dans `backend/src/features/auth-jwt/`, sans logique.
+- **Reste à implémenter** : vérification des jetons, résolution de l’identité, Guard et décorateur de scope, configuration, migration `identite_authentification` et enregistrement TypeORM, branchement aux Controllers, tests.
+
+### Conception et contrat
 
 - [Conception de la sécurité](docs/design.md#7-sécurité) : choix OAuth 2.0 et JWT, vérification du jeton, refus `401`/`403`/`404` et matrice des permissions.
 - [Identité d’authentification](docs/design.md#identité-dauthentification) : résolution de l’identité métier à partir du claim `sub` par la table technique `identite_authentification`.
 - [Règles d’accès communes](docs/api.md#règles-daccès-communes) : scope unique, résolution de l’identité et comportement attendu de l’API.
+- [Guide du contrat d’authentification](openapi/auth-jwt/auth-jwt-contract.md) : lecture du contrat de sécurité et de ses contrôles.
 - [Schéma de sécurité OpenAPI](openapi/auth-jwt/components/security.yaml) : `bearerAuth`, scopes et claims attendus.
 - [Réponses d’erreur partagées](openapi/common/components/responses/responses.yaml) : `401` et `403` avec leurs en-têtes `WWW-Authenticate`.
-- [Suivi de l’implémentation](backend/README.md#tp-s8--authentification-et-autorisation) : conception validée et reste à réaliser.
+
+### Architecture JWT
+
+Module [`backend/src/features/auth-jwt/`](backend/src/features/auth-jwt/) (squelette, logique à écrire) :
+
+- [Module](backend/src/features/auth-jwt/auth-jwt.module.ts) : regroupe et exporte les composants d’authentification.
+- [Configuration](backend/src/features/auth-jwt/auth-jwt.config.ts) : émetteur, audience et source des clés de vérification.
+- [Vérificateur de jeton](backend/src/features/auth-jwt/services/jwt-verifier.service.ts) : contrôle la signature RS256 et les claims, retourne `sub` et le scope, traduit toute erreur en `401`.
+- [Service d’identité](backend/src/features/auth-jwt/services/auth-identity.service.ts) : associe `sub` et scope à l’identité métier, `401` sans association, `403` si le type est incompatible.
+- [Repository des identités](backend/src/features/auth-jwt/repositories/auth-identities.repository.ts) : lit une identité par `sub`, sans décision d’accès.
+- [Entity `IdentiteAuthentification`](backend/src/features/auth-jwt/entities/identite-authentification.entity.ts) : table technique `sub`, type, patient, soignant.
+- [Guard JWT](backend/src/features/auth-jwt/guards/auth-jwt.guard.ts) : extrait le jeton Bearer, orchestre vérification et identité, pose `request.user` et `WWW-Authenticate`.
+- [Décorateur de scope](backend/src/features/auth-jwt/guards/required-scope.decorator.ts) : déclare le scope exigé par une route.
+- [Types de requête authentifiée](backend/src/features/auth-jwt/guards/authenticated-request.ts) : forme de `request.user` pour un soignant ou un patient.
+
+Suivi détaillé : [backend/README.md](backend/README.md#tp-s8--authentification-et-autorisation).
