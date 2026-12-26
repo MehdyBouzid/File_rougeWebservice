@@ -1,6 +1,7 @@
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 
 export class CreateAlertRecipients1794929035074 implements MigrationInterface {
+  /** Crée la table RECEVOIR (association alerte-soignant destinataire). */
   public async up(queryRunner: QueryRunner): Promise<void> {
     // Prérequis : SOIGNANT (1794929035072) et ALERTE (1794929035070).
     await queryRunner.query(`
@@ -23,6 +24,7 @@ export class CreateAlertRecipients1794929035074 implements MigrationInterface {
     `);
   }
 
+  /** Supprime la table RECEVOIR. */
   public async down(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query('DROP TABLE public.recevoir');
   }

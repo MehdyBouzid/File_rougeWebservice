@@ -36,15 +36,21 @@ Un `304` invite à réutiliser le JSON déjà détenu. Un `412` demande de relir
 
 ## Les trois en-têtes
 
-**`ETag`** est un validateur fort calculé depuis la représentation complète `Threshold`. Le serveur le renvoie dans les réponses GET `200` et `304`, POST `201` et PATCH `200`.
+### Identifier la représentation
+
+`ETag` est un validateur fort calculé depuis la représentation complète `Threshold`. Le serveur le renvoie dans les réponses GET `200` et `304`, POST `201` et PATCH `200`.
 
 Le client conserve cette valeur opaque entre guillemets et la renvoie telle quelle. Il ne doit pas essayer d’en déduire une version ou une donnée métier.
 
-**`If-None-Match`** est facultatif sur le GET individuel. La comparaison est faible : le préfixe `W/` n’empêche pas deux tags de correspondre. Si l’état correspond, le serveur répond `304` sans corps et répète `ETag`.
+### Éviter un téléchargement inutile
 
-**`If-Match`** est exigé sur PATCH et utilise une comparaison forte. Une valeur périmée donne `412` ; son absence donne `428`.
+`If-None-Match` est facultatif sur le GET individuel. La comparaison est faible : le préfixe `W/` n’empêche pas deux tags de correspondre. Si l’état correspond, le serveur répond `304` sans corps et répète `ETag`.
 
-OpenAPI déclare ce paramètre facultatif pour laisser le backend produire `428`, plutôt qu’un rejet préalable par un outil de validation. Cela ne le rend pas facultatif dans l’usage de l’API.
+### Protéger la modification
+
+`If-Match` est exigé sur PATCH et utilise une comparaison forte. Une valeur périmée donne `412` ; son absence donne `428`.
+
+Seul le contrat V1 déclare ce paramètre facultatif. La [décision de versionnement](../../docs/adr/0001-versioning.md#rupture-sur-le-patch-dun-seuil) explique ce choix et la rupture en V2.
 
 ## Cache-Control : politique à choisir
 
@@ -55,7 +61,9 @@ OpenAPI déclare ce paramètre facultatif pour laisser le backend produire `428`
 - `no-store` interdit le stockage.
 - `max-age` fixe une durée de fraîcheur, pendant laquelle le client peut éviter un appel serveur.
 
-Cette durée peut retarder la prise en compte d’un consentement retiré ; elle doit respecter les règles d’accès. Références : [cache HTTP](https://www.rfc-editor.org/rfc/rfc9111.html#section-5.2.2) et [If-None-Match](https://www.rfc-editor.org/rfc/rfc9110.html#section-13.1.2).
+Cette durée peut retarder la prise en compte d’un consentement retiré ; elle doit respecter les règles d’accès.
+
+Références : [cache HTTP](https://www.rfc-editor.org/rfc/rfc9111.html#section-5.2.2) et [If-None-Match](https://www.rfc-editor.org/rfc/rfc9110.html#section-13.1.2).
 
 ## Exemples HTTP
 
@@ -123,8 +131,6 @@ Content-Type: application/problem+json
 }
 ```
 
-Les erreurs utilisent `application/problem+json`.
-
 ## Vérifier les accès avant les préconditions
 
 Un `ETag` ne donne aucun droit. Un `304` ou `412` ne doit pas révéler l’état d’un seuil inaccessible.
@@ -144,19 +150,24 @@ Sur GET, évaluer `If-None-Match` seulement après les contrôles d’accès et 
 
 Ne pas partager une réponse privée entre utilisateurs ni exposer de donnée de santé dans les en-têtes ou les logs. La politique de conservation doit aussi tenir compte du retrait du consentement.
 
-## Ce qui reste à développer
+## État de l’implémentation
 
-Le [guide d’implémentation](../../backend/src/common/cache/cache-implementation.md) indique où développer les utilitaires, leurs tests et leur raccordement. Aucun utilitaire n’est encore implémenté. Le Service Seuils prépare la transaction du PATCH, mais le contrôle `If-Match` et les ETag restent à raccorder ; les routes restent fermées par défaut.
+Les [utilitaires ETag](../../backend/src/common/cache/etag.util.ts), les Controllers et le Service Seuils implémentent les ETag forts, `If-None-Match` et le contrôle transactionnel de `If-Match`.
 
-Le [guide des seuils](../thresholds/thresholds-contract.md#requêtes-conditionnelles-etag) décrit la transaction prévue, le verrou de ligne et l’index unique partiel. Leur rôle est distinct : l’`ETag` protège l’état lu, l’index protège l’unicité du seuil actif.
+La représentation utilisée pour le calcul est le `ThresholdDto`, sérialisé en JSON puis haché avec SHA-256. Le détail de l’implémentation est dans le [guide du cache](../../backend/src/common/cache/cache-implementation.md).
 
-Le suivi et un consentement `ACTIF` sont requis pour les quatre opérations Seuils, avec un contrôle dans la transaction du PATCH ; sinon `404`. Cette règle est validée dans la [conception](../../docs/design.md#seuils--accès-et-historique).
+Le [guide des seuils](../thresholds/thresholds-contract.md#requêtes-conditionnelles-etag) décrit la transaction prévue, le verrou de ligne et l’index unique partiel.
+
+Leur rôle est distinct : l’`ETag` protège l’état lu, l’index protège l’unicité du seuil actif.
+
+Le suivi et un consentement `ACTIF` sont requis pour les quatre opérations Seuils, avec un contrôle dans la transaction du PATCH ; sinon `404`.
+
+Cette règle est validée dans la [conception](../../docs/design.md#seuils--accès-et-historique).
+
+L’ordre contractuel décrit plus haut est couvert par les tests du Service et les tests HTTP ciblés. Les routes restent fermées en `401` tant que JWT n’est pas raccordé.
 
 ## Décisions restant à valider
 
-- Algorithme de l’`ETag` et sérialisation canonique : ordre des clés, normalisation des nombres. Le validateur fort sans colonne de version est retenu.
-- Traitement de `If-Match: *`.
-- `ETag` de collection : non retenu pour l’instant.
 - Politique `Cache-Control`.
-
-L’ordre contractuel décrit plus haut est retenu. Le respect de cet ordre, y compris pour un corps invalide, reste à vérifier lors du raccordement HTTP ; les tests actuels ne le garantissent pas.
+- `ETag` de collection : non retenu pour l’instant.
+- Traitement détaillé des en-têtes mal formés.

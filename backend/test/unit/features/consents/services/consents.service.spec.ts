@@ -132,6 +132,42 @@ describe('ConsentsService', () => {
       },
     );
 
+    it.each([
+      ['absente', null],
+      ['future', new Date('2026-12-02T10:00:00Z')],
+    ])(
+      'enregistre le retrait d’un consentement dont le début est %s, la fin ne dépendant pas du début',
+      async (_label, dateDebut) => {
+        repository.findForPatientForUpdate.mockResolvedValue({
+          idConsentement: CONSENT_ID,
+          dateDebut,
+          dateFin: null,
+        });
+        await expect(
+          service.withdrawConsent(PATIENT_ID, CONSENT_ID),
+        ).resolves.toBeUndefined();
+        expect(repository.recordWithdrawal).toHaveBeenCalledWith(
+          manager,
+          CONSENT_ID,
+          PATIENT_ID,
+          NOW,
+        );
+      },
+    );
+
+    it.each([null, new Date('2026-12-02T10:00:00Z')])(
+      'préserve une fin déjà passée même si le début est absent ou futur (%s)',
+      async (dateDebut) => {
+        repository.findForPatientForUpdate.mockResolvedValue({
+          idConsentement: CONSENT_ID,
+          dateDebut,
+          dateFin: new Date('2026-11-30T10:00:00Z'),
+        });
+        await service.withdrawConsent(PATIENT_ID, CONSENT_ID);
+        expect(repository.recordWithdrawal).not.toHaveBeenCalled();
+      },
+    );
+
     it.each([new Date('2026-11-30T10:00:00Z'), NOW])(
       'préserve une fin déjà passée ou atteinte (%s)',
       async (dateFin) => {

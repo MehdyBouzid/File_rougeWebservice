@@ -5,8 +5,10 @@ import {
   MoreThanOrEqual,
 } from 'typeorm';
 
-// Filtre de période, bornes incluses. Une borne absente laisse la période ouverte ;
-// sans aucune borne, le filtre est ignoré par TypeORM.
+/**
+ * Construit le filtre de période, bornes incluses. Une borne absente laisse la période ouverte ;
+ * sans aucune borne, le filtre est ignoré par TypeORM.
+ */
 export function periodBetween(
   start?: Date,
   end?: Date,

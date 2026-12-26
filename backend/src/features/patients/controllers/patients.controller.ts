@@ -12,6 +12,7 @@ import { PatientsService } from '../services/patients.service';
 export class PatientsController {
   constructor(private readonly patientsService: PatientsService) {}
 
+  /** Liste paginée des patients suivis par le soignant authentifié. */
   @Get()
   listPatients(
     @Req() request: AuthenticatedCaregiverRequest,
@@ -21,6 +22,7 @@ export class PatientsController {
     return this.patientsService.listPatients(caregiverId, query);
   }
 
+  /** Retourne un patient suivi par le soignant authentifié. */
   @Get(':patientId')
   getPatient(
     @Req() request: AuthenticatedCaregiverRequest,

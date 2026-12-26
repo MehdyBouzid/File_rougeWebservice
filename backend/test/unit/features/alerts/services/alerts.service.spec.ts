@@ -58,7 +58,7 @@ describe('AlertsService', () => {
   const manager = {} as EntityManager;
   const repository = {
     findActiveThresholds: jest.fn(),
-    saveAll: jest.fn(),
+    insertAll: jest.fn(),
     addRecipients: jest.fn(),
     listAccessible: jest.fn(),
     findAccessible: jest.fn(),
@@ -105,7 +105,7 @@ describe('AlertsService', () => {
         createdAlertIds: [],
         recipientCaregiverIds: [],
       });
-      expect(repository.saveAll).not.toHaveBeenCalled();
+      expect(repository.insertAll).not.toHaveBeenCalled();
       expect(caregiversService.getCaregiversForPatient).not.toHaveBeenCalled();
     });
 
@@ -116,7 +116,7 @@ describe('AlertsService', () => {
         createdAlertIds: [],
         recipientCaregiverIds: [],
       });
-      expect(repository.saveAll).not.toHaveBeenCalled();
+      expect(repository.insertAll).not.toHaveBeenCalled();
     });
 
     it('crée une alerte ACTIVE par seuil dépassé, avec la borne franchie', async () => {
@@ -136,7 +136,7 @@ describe('AlertsService', () => {
         manager,
         PATIENT_ID,
       );
-      expect(repository.saveAll).toHaveBeenCalledWith(manager, [
+      expect(repository.insertAll).toHaveBeenCalledWith(manager, [
         expect.objectContaining({
           valeurSeuil: 110,
           statut: AlertStatus.ACTIVE,
@@ -173,7 +173,7 @@ describe('AlertsService', () => {
         ],
       );
 
-      const [, saved] = repository.saveAll.mock.calls[0] as [
+      const [, saved] = repository.insertAll.mock.calls[0] as [
         EntityManager,
         Array<{ idMesure: string; valeurSeuil: number }>,
       ];
@@ -203,7 +203,7 @@ describe('AlertsService', () => {
 
       const result = await evaluate();
 
-      const [, saved] = repository.saveAll.mock.calls[0] as [
+      const [, saved] = repository.insertAll.mock.calls[0] as [
         EntityManager,
         Array<{ idAlerte: string; horodatage: Date }>,
       ];

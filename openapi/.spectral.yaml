@@ -4,7 +4,7 @@ extends: ["spectral:oas"]
 rules:
   operation-operationId: error
   # Schéma http Bearer sans flux OAuth déclaré (non décidé) : la règle native exige des scopes OAuth.
-  # Elle est remplacée par security-roles-known, qui vérifie les noms de scopes provisoires.
+  # Elle est remplacée par security-roles-known, qui vérifie les noms de scopes retenus.
   oas3-operation-security-defined: off
   security-roles-known:
     description: Les scopes d’une opération sont limités aux trois types de clients.

@@ -1,11 +1,16 @@
-import { Column, Entity, OneToMany, PrimaryColumn } from 'typeorm';
+import { Column, Entity, OneToMany, PrimaryColumn, Unique } from 'typeorm';
 import type { Relation } from 'typeorm';
 import type { Consent } from '../../consents/entities/consent.entity';
 import type { PatientFollow } from '../../patients/entities/patient-follow.entity';
 
 @Entity({ name: 'soignant', schema: 'public' })
+@Unique('uq_soignant_email', ['email'])
 export class Caregiver {
-  @PrimaryColumn({ name: 'id_soignant', type: 'uuid' })
+  @PrimaryColumn({
+    name: 'id_soignant',
+    type: 'uuid',
+    primaryKeyConstraintName: 'pk_soignant',
+  })
   idSoignant!: string;
 
   @Column({ name: 'nom', type: 'varchar', length: 100, nullable: true })
@@ -22,7 +27,6 @@ export class Caregiver {
     type: 'varchar',
     length: 255,
     nullable: true,
-    unique: true,
   })
   email!: string | null;
 

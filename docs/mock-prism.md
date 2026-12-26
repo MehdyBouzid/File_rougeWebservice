@@ -1,8 +1,10 @@
 # Mock de l’API Veillo avec Prism
 
-Prism simule les réponses OpenAPI sans lancer NestJS. Utiliser ce mock pour préparer les échanges des clients et tester les requêtes Bruno ; il ne remplace pas les tests du backend.
+Prism simule les réponses OpenAPI sans lancer NestJS. Il permet de préparer les échanges des clients et de tester les requêtes Bruno.
 
-Le [guide d’outillage](outillage-tp3.md) donne les commandes de génération et de lint. Ce document couvre le démarrage, les requêtes Bruno, le dépannage et les preuves de tests du mock. L’[architecture OpenAPI](../openapi/architecture-api.md) explique les fichiers sources.
+**Limite** — Les tests sur Prism ne valident pas le backend.
+
+Les commandes de génération et de lint sont dans le [guide d’outillage](outillage-tp3.md) ; les fichiers sources, dans l’[architecture OpenAPI](../openapi/architecture-api.md).
 
 ## 1. Prérequis
 
@@ -28,7 +30,9 @@ npx @stoplight/prism-cli --version
 
 ## 3. Lancer le mock
 
-Depuis la racine du dépôt, utiliser le [fichier parent](../openapi/openapi.yaml). Il charge les `paths/` et composants de chaque ressource, ainsi que les définitions transversales : voir l’[architecture des contrats](../openapi/architecture-api.md).
+Depuis la racine du dépôt, utiliser le [fichier parent](../openapi/openapi.yaml).
+
+Il charge les `paths/` et composants de chaque ressource, ainsi que les définitions transversales : voir l’[architecture des contrats](../openapi/architecture-api.md).
 
 ```powershell
 npx @stoplight/prism-cli mock openapi/openapi.yaml
@@ -84,7 +88,7 @@ Chaque fichier contient ses assertions dans `tests { … }`. Les cas sont détai
 - **03 — Lot invalide :** attend `400` car `patientId` manque. La note du fichier sur un UUID obligatoire et une SpO₂ limitée à 100 est obsolète : ces contraintes ne sont pas définies.
 - **04 à 07 — PATCH d’un seuil :** attendent `200` pour le corps valide, puis `400` pour un corps vide, une valeur nulle et une propriété inconnue.
 
-**Limite actuelle :** les quatre PATCH n’envoient pas `If-Match`. Ils explorent les schémas du mock et ne valident pas le parcours conditionnel prévu, où cet en-tête est exigé et son absence donne `428`.
+**Limite actuelle** — les quatre PATCH n’envoient pas `If-Match`. Ils explorent les schémas du mock et ne valident pas le parcours conditionnel prévu, où cet en-tête est exigé et son absence donne `428`.
 
 Pour comprendre un rejet Prism, lire `sl-violations`. Les exemples d’erreur sont fictifs : leur `detail` ne remplace pas le diagnostic attendu du backend. Voir les [limites du mock](#résultats-et-preuves).
 
@@ -120,7 +124,7 @@ npx @usebruno/cli run tp3-mock --env mock --env-var baseUrl=http://127.0.0.1:401
 Les résultats ci-dessous proviennent d’essais déjà consignés, non rejoués pour ce nettoyage. Ils portent sur Prism, pas sur la persistance, les transactions, le consentement ou la sécurité du backend.
 
 - **Prism :** 77 échanges identiques avant et après le découpage par ressource : succès, erreurs forcées et création de seuil invalide.
-- **Schemathesis 4.33.4 :** 13 opérations et 159 cas réussis sur chacune des deux entrées, parent et bundle. Phases `examples,coverage`, mode positif, options `--max-examples 1 --max-time 40 --seed 20261125` et [trois exclusions propres au mock](../openapi/schemathesis/schemathesis.md#premier-essai-avec-prism). Le fuzzing et les tests à état n’ont pas été exécutés.
+- **Schemathesis 4.33.4 :** 13 opérations réussies sur chacune des deux entrées, parent et bundle (nombre de cas non figé : le relancer donne le résultat actuel). Phases `examples,coverage`, mode positif, options `--max-examples 1 --max-time 40 --seed 20261125` et [trois exclusions propres au mock](../openapi/schemathesis/schemathesis.md#premier-essai-avec-prism). Le fuzzing et les tests à état n’ont pas été exécutés.
 - **Bruno :** contrôle ciblé des seuils consigné avec 5 requêtes et 11 assertions réussies. Ce résultat précède les schémas actuels des relevés et alertes ; il ne valide pas la collection complète actuelle.
 
 **Captures du TP3 — 3 requêtes et 6 assertions réussies :**

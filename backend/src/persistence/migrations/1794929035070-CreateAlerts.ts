@@ -1,6 +1,7 @@
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 
 export class CreateAlerts1794929035070 implements MigrationInterface {
+  /** Crée la table ALERTE, avec ses clés étrangères vers MESURE et SEUIL et ses index. */
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`
       CREATE TABLE public.alerte (
@@ -37,6 +38,7 @@ export class CreateAlerts1794929035070 implements MigrationInterface {
     `);
   }
 
+  /** Supprime la table ALERTE. */
   public async down(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query('DROP TABLE public.alerte');
   }

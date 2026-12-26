@@ -1,7 +1,7 @@
 AlertNotFound:
-  description: Alerte inexistante ou hors du périmètre autorisé de l’appelant (BOLA), notamment si
-    elle concerne un patient non suivi par le soignant ou si le consentement valide exigé est absent
-    ou retiré. Les cas ne sont pas distinguables dans la réponse.
+  description: |
+    Alerte inexistante ou hors du périmètre de l’appelant (BOLA) : patient non suivi par le soignant, consentement valide absent ou retiré.
+    Les cas ne sont pas distinguables dans la réponse.
   content:
     application/problem+json:
       schema:
@@ -10,8 +10,8 @@ AlertNotFound:
         erreur:
           $ref: ../../../common/components/examples/examples.yaml#/NotFound
 listAlerts200:
-  description: Les alertes des patients suivis sont récupérées selon les filtres et la pagination
-    demandés. Chaque élément de items est décrit par AlertSummary.
+  description: Les alertes des patients suivis ayant un consentement actif sont récupérées selon les filtres
+    et la pagination demandés. Chaque élément de items est décrit par AlertSummary.
   content:
     application/json:
       schema:

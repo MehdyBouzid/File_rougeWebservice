@@ -2,7 +2,9 @@
 
 Le soignant retrouve les patients qu’il suit et consulte leurs informations. L’association `SUIVRE` définit ce périmètre ; être authentifié ne donne pas accès à tous les patients.
 
-Les deux routes sont déclarées, mais restent fermées par défaut : le [Guard Patients](../../backend/src/features/patients/guards/patients-access.guard.ts) renvoie systématiquement `401` avec `WWW-Authenticate: Bearer`. JWT n’est pas encore raccordé. Le Repository filtre déjà par suivi et consentement actif.
+Le Repository filtre par suivi et consentement actif.
+
+État d’implémentation (routes, [Guard Patients](../../backend/src/features/patients/guards/patients-access.guard.ts)) : [Routes et traitements présents](../../backend/README.md#routes-et-traitements-présents).
 
 Sources : [opérations patients](paths/patients.yaml), schémas `Patient` et `PatientPage` dans [schemas.yaml](components/schemas/schemas.yaml).
 
@@ -16,13 +18,19 @@ Les succès utilisent `application/json`. Les erreurs suivent `application/probl
 soignant authentifié → scope soignant → suivi et consentement actif → patients accessibles
 ```
 
-Les deux lectures exigent un consentement actif selon la [règle commune](../../docs/design.md#représentation-des-consentements). Son absence exclut le patient de la liste avant pagination et comptage, ou donne `404` pour le détail.
+Les deux lectures exigent un consentement actif selon la [règle commune](../../docs/design.md#représentation-des-consentements).
+
+Son absence exclut le patient de la liste avant pagination et comptage, ou donne `404` pour le détail.
 
 ## Représentation commune Patient
 
-Chaque patient de la liste et le détail utilisent les mêmes quatre champs : `patientId`, `nom`, `prenom` et `dateNaissance`. La [décision de conception](../../docs/design.md#représentation-des-patients) en précise la justification.
+Chaque patient de la liste et le détail utilisent les mêmes quatre champs : `patientId`, `nom`, `prenom` et `dateNaissance`.
 
-Le backend construit un DTO de sortie explicite, sans retourner l’Entity, les suivis, les consentements ou les mesures. Le schéma `Patient` exige les quatre propriétés et refuse les propriétés supplémentaires. Une propriété obligatoire doit être présente, même si sa valeur est `null`.
+La [décision de conception](../../docs/design.md#représentation-des-patients) en précise la justification.
+
+Le backend construit un DTO de sortie explicite, sans retourner l’Entity, les suivis, les consentements ou les mesures.
+
+Le schéma `Patient` exige les quatre propriétés et refuse les propriétés supplémentaires. Une propriété obligatoire doit être présente, même si sa valeur est `null`.
 
 - `patientId` : chaîne UUID, jamais `null`.
 - `nom` et `prenom` : chaînes de 100 caractères maximum ou `null`.
@@ -39,8 +47,7 @@ GET /patients?page=0&size=50 HTTP/1.1
 Authorization: Bearer <jeton>
 ```
 
-- `page` : entier à partir de `0`, défaut `0`.
-- `size` : entier de `1` à `100`, défaut `50` ; sinon, `400`.
+`page` et `size` suivent les [règles de pagination](../../docs/design.md#pagination-des-collections) ; une valeur hors bornes donne `400`.
 
 La collection ne contient jamais un patient non suivi. La réponse `PatientPage` suit la [pagination commune](../../docs/design.md#pagination-des-collections) et chaque élément de `items` suit `Patient`.
 
@@ -66,7 +73,9 @@ La collection ne contient jamais un patient non suivi. La réponse `PatientPage`
 }
 ```
 
-Le filtrage des patients accessibles précède la pagination et le comptage. La liste est [triée](../../docs/design.md#tri-des-collections-paginées) par `nom`, puis `prenom`, puis `patientId`, en ordre croissant ; les valeurs `null` viennent en dernier. Aucun paramètre ne change cet ordre.
+Le filtrage des patients accessibles précède la pagination et le comptage.
+
+La liste est [triée](../../docs/design.md#tri-des-collections-paginées) par `nom`, puis `prenom`, puis `patientId`, en ordre croissant ; les valeurs `null` viennent en dernier. Aucun paramètre ne change cet ordre.
 
 **Réponses prévues**
 
@@ -95,4 +104,4 @@ La réponse suit la représentation commune `Patient`. Le paramètre de chemin c
 
 ## Points à valider
 
-- **Sécurité :** modalités [OAuth/JWT](../security/components/security.yaml).
+- **Sécurité :** modalités [OAuth/JWT](../auth-jwt/components/security.yaml).

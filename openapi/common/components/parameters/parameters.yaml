@@ -27,10 +27,12 @@ endDate:
 page:
   name: page
   in: query
-  description: Numéro de page à partir de zéro.
+  description: Numéro de page à partir de zéro ; les valeurs inférieures à 0 ou supérieures à
+    90071992547409 sont refusées.
   schema:
     type: integer
     minimum: 0
+    maximum: 90071992547409
     default: 0
 size:
   name: size

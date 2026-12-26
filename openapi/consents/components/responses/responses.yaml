@@ -18,7 +18,8 @@ withdrawConsent204:
   description: Le retrait du consentement appartenant au patient connecté est enregistré ; la réponse
     ne contient pas de corps.
 withdrawConsent404:
-  description: Le consentement demandé est introuvable.
+  description: Consentement inexistant ou appartenant à un autre patient (BOLA). Les deux cas ne sont
+    pas distinguables dans la réponse.
   content:
     application/problem+json:
       schema:

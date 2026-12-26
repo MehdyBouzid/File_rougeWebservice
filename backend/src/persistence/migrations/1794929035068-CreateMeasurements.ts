@@ -1,6 +1,7 @@
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 
 export class CreateMeasurements1794929035068 implements MigrationInterface {
+  /** Crée les tables MESURE et LOT_MESURE, avec leurs contraintes CHECK et leurs index. */
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`
       CREATE TABLE public.mesure (
@@ -43,6 +44,7 @@ export class CreateMeasurements1794929035068 implements MigrationInterface {
     `);
   }
 
+  /** Supprime LOT_MESURE puis MESURE ; leurs index partent avec elles. */
   public async down(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query('DROP TABLE public.lot_mesure');
     await queryRunner.query('DROP TABLE public.mesure');

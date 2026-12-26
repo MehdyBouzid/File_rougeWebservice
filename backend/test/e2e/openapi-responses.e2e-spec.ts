@@ -254,12 +254,14 @@ describe('Validation OpenAPI des réponses (bundle réel)', () => {
       .expect('Content-Type', /application\/problem\+json/);
   });
 
-  it('laisse NestJS gérer une méthode non documentée', async () => {
+  it('rejette une méthode non documentée sur un chemin OpenAPI en 405', async () => {
     await request(app.getHttpServer())
       .post('/alerts/alert-test')
       .send({})
-      .expect(404)
-      .expect('Content-Type', /application\/problem\+json/);
+      .expect(405)
+      .expect('Allow', /GET/i)
+      .expect('Content-Type', /application\/problem\+json/)
+      .expect(({ body }) => expect(body).toMatchObject({ status: 405 }));
   });
 
   it('préserve un 204 sans corps', async () => {

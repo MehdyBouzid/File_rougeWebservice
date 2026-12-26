@@ -12,18 +12,27 @@ export class ConsentsService {
     private readonly dataSource: DataSource,
   ) {}
 
+  /**
+   * Liste les consentements du patient avec leur état (actif ou inactif) à l'instant courant ; un
+   * identifiant invalide donne une liste vide.
+   */
   async listMyConsents(patientId: string): Promise<ConsentListDto> {
     if (!isUuid(patientId)) return { items: [] };
 
     const consents = await this.consentsRepository.listForPatient(patientId);
     const now = new Date();
-    return {
-      items: consents.map(
-        (consent) => new ConsentDto(consent, getConsentState(consent, now)),
-      ),
-    };
+    const consentDtos: ConsentDto[] = [];
+    for (const consent of consents) {
+      const consentState = getConsentState(consent, now);
+      consentDtos.push(new ConsentDto(consent, consentState));
+    }
+    return { items: consentDtos };
   }
 
+  /**
+   * Retire un consentement en fixant sa date de fin à maintenant ; un consentement déjà terminé
+   * reste inchangé (idempotent). 404 si absent ou appartenant à un autre patient.
+   */
   async withdrawConsent(patientId: string, consentId: string): Promise<void> {
     if (!isUuid(patientId) || !isUuid(consentId)) {
       throw new NotFoundException('Consentement introuvable.');

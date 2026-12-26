@@ -1,6 +1,10 @@
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 
 export class CreateThresholds1794929035069 implements MigrationInterface {
+  /**
+   * Crée la table SEUIL, avec un index unique qui limite à un seuil actif par patient et par type
+   * de mesure.
+   */
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`
       CREATE TABLE public.seuil (
@@ -33,6 +37,7 @@ export class CreateThresholds1794929035069 implements MigrationInterface {
     `);
   }
 
+  /** Supprime la table SEUIL. */
   public async down(queryRunner: QueryRunner): Promise<void> {
     // Les index de la table sont supprimés avec elle ; aucune cascade vers ALERTE.
     await queryRunner.query('DROP TABLE public.seuil');

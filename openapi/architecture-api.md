@@ -16,7 +16,7 @@ openapi/
 ├── caregivers/             # Guide Soignant ; aucun endpoint dédié en V1
 ├── cache/                  # ETag et requêtes conditionnelles des seuils
 ├── schemathesis/           # Tests contractuels : guide et configuration
-├── security/               # Authentification commune
+├── auth-jwt/               # Authentification commune
 ├── common/                 # Définitions utilisées par plusieurs ressources
 ├── architecture-api.md     # Ce guide
 ├── bundle.md               # Génération et utilisation du bundle
@@ -26,7 +26,16 @@ openapi/
 └── openapi.bundle.yaml     # Contrat regroupé, généré
 ```
 
-Guides métier : [Mesures](measurements/measurements-contract.md), [Patients](patients/patients-contract.md), [Seuils](thresholds/thresholds-contract.md), [Alertes](alerts/alerts-contract.md), [Consentements](consents/consents-contract.md) et [Soignant](caregivers/caregivers-contract.md). Le [guide Cache](cache/cache-contract.md) décrit les échanges conditionnels. Le [guide Schemathesis](schemathesis/schemathesis.md) prépare les tests contractuels, avec la configuration [schemathesis.toml](schemathesis/schemathesis.toml).
+**Guides métier**
+
+- [Mesures](measurements/measurements-contract.md)
+- [Patients](patients/patients-contract.md)
+- [Seuils](thresholds/thresholds-contract.md)
+- [Alertes](alerts/alerts-contract.md)
+- [Consentements](consents/consents-contract.md)
+- [Soignant](caregivers/caregivers-contract.md)
+
+Le [guide Cache](cache/cache-contract.md) décrit les échanges conditionnels. Le [guide Schemathesis](schemathesis/schemathesis.md) prépare les tests contractuels, avec la configuration [schemathesis.toml](schemathesis/schemathesis.toml).
 
 ## Dans une ressource
 
@@ -66,7 +75,9 @@ Les sous-dossiers restent séparés, même avec un seul fichier. Un fichier peut
 
 Les composants propres à une ressource restent dans cette ressource. Par exemple, `AlertStatus` appartient aux alertes, tandis que `MeasurementType` est commun aux alertes et aux seuils.
 
-**[security/components/security.yaml](security/components/security.yaml)** définit Bearer/JWT. Les permissions provisoires restent dans le bloc `security` des opérations. Fournisseur OAuth, flux et scopes définitifs restent à valider.
+**[auth-jwt/components/security.yaml](auth-jwt/components/security.yaml)** définit Bearer/JWT.
+
+Les scopes `montre`, `patient` et `soignant` sont déclarés dans le bloc `security` des opérations. Fournisseur et flux OAuth restent à valider.
 
 **[cache/](cache/cache-contract.md)** centralise les requêtes conditionnelles des seuils :
 
@@ -148,12 +159,12 @@ Ces fichiers décrivent les échanges attendus. Ils ne prouvent pas que le backe
 - **Réponse HTTP :** `components/responses/` ; **exemple :** `components/examples/`.
 - **Définition partagée :** `common/`, uniquement si plusieurs ressources l’utilisent.
 - **Cache HTTP :** `cache/` et, si nécessaire, ses références dans les seuils.
-- **Sécurité :** mécanisme dans `security/`, permissions dans les opérations.
+- **Sécurité :** mécanisme dans `auth-jwt/`, permissions dans les opérations.
 - **Règle métier documentée :** `<ressource>-contract.md` de la ressource. Conserver la cohérence avec la [conception](../docs/design.md) et la [documentation API](../docs/api.md).
 
 ## Vérifier et utiliser le contrat
 
-Le [guide TP3](../docs/outillage-tp3.md) présente le parcours des outils et les commandes du mock. Ce document décrit l’organisation des sources.
+Le [guide TP3](../docs/outillage-tp3.md) présente le parcours des outils et les commandes du mock.
 
 ### Régénérer et valider
 
@@ -174,7 +185,7 @@ schemas/     → DTO
 responses/   → Controller / Exceptions
 *-contract.md → Service / Règles métier
 examples/    → Tests
-security/    → Guards / Contrôles d’accès
+auth-jwt/    → Guards / Contrôles d’accès
 cache/       → Gestion du cache HTTP
 ```
 

@@ -1,0 +1,13 @@
+bearerAuth:
+  type: http
+  scheme: bearer
+  bearerFormat: JWT
+  description: |
+    Resource Server : toutes les routes exigent un JWT ; l’API n’en émet aucun.
+    Signature RS256 imposée côté serveur et vérifiée via JWKS ; claims exp, iss, aud (cette API) et sub contrôlés.
+    Un seul scope par jeton : montre, patient ou soignant.
+    L’identité métier est résolue en base à chaque requête à partir de sub.
+    Le scope autorise une opération, pas l’accès à un objet : les contrôles d’objet et de consentement suivent.
+    Refus : 401 (authentification), 403 (scope ou type d’identité), 404 (objet inexistant ou hors périmètre).
+    Les erreurs ne révèlent ni la cause du refus, ni le sub, ni l’existence d’une identité ou d’un objet.
+    Fournisseur et flux OAuth à valider.

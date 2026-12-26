@@ -1,0 +1,141 @@
+collection:
+  get:
+    tags:
+      - Seuils
+    operationId: listPatientThresholds
+    summary: Consulter les seuils configurés pour surveiller les mesures d’un patient.
+    description: |
+      Scope soignant requis (403 sinon).
+      Le patient doit exister et être suivi par le soignant, avec un consentement ACTIF envers lui ; sinon 404 (BOLA).
+    x-caller: soignant
+    security:
+      - bearerAuth:
+          - soignant
+    responses:
+      "200":
+        $ref: ../components/responses/responses.yaml#/listPatientThresholds200
+      "401":
+        $ref: ../../common/components/responses/responses.yaml#/Unauthorized
+      "403":
+        $ref: ../../common/components/responses/responses.yaml#/Forbidden
+      "404":
+        $ref: ../../common/components/responses/responses.yaml#/PatientNotFound
+    parameters:
+      - $ref: ../../common/components/parameters/parameters.yaml#/patientId
+  post:
+    tags:
+      - Seuils
+    operationId: createPatientThreshold
+    summary: Créer un seuil définissant les limites qui déclenchent des alertes pour les mesures d’un
+      patient.
+    description: |
+      Un seul seuil actif est autorisé par patient et type de mesure ; le nouveau seuil est actif.
+      Le backend vérifie valeurMin <= valeurMax.
+      Scope soignant requis (403 sinon).
+      Le patient doit exister et être suivi par le soignant, avec un consentement ACTIF envers lui ; sinon 404 (BOLA, en écriture).
+    x-caller: soignant
+    security:
+      - bearerAuth:
+          - soignant
+    responses:
+      "201":
+        $ref: ../components/responses/responses-v2.yaml#/createPatientThreshold201
+      "400":
+        $ref: ../components/responses/responses.yaml#/createPatientThreshold400
+      "401":
+        $ref: ../../common/components/responses/responses.yaml#/Unauthorized
+      "403":
+        $ref: ../../common/components/responses/responses.yaml#/Forbidden
+      "404":
+        $ref: ../../common/components/responses/responses.yaml#/PatientNotFound
+      "409":
+        $ref: ../components/responses/responses.yaml#/createPatientThreshold409
+    parameters:
+      - $ref: ../../common/components/parameters/parameters.yaml#/patientId
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/schemas.yaml#/ThresholdCreate
+          examples:
+            exemple:
+              $ref: ../components/examples/examples.yaml#/createPatientThresholdRequest
+item:
+  get:
+    tags:
+      - Seuils
+    operationId: getPatientThreshold
+    summary: Consulter un seuil d’un patient et obtenir son ETag pour une modification conditionnelle.
+    description: |
+      Scope soignant requis (403 sinon).
+      Le patient doit exister et être suivi par le soignant, avec un consentement ACTIF envers lui, et le seuil doit lui appartenir ; sinon 404 (BOLA).
+      La réponse porte l’ETag à renvoyer dans If-Match pour le PATCH.
+      Si If-None-Match correspond à l’état courant, la réponse est 304 sans corps ; cette précondition n’est évaluée que si la requête aurait abouti en 200.
+    x-caller: soignant
+    security:
+      - bearerAuth:
+          - soignant
+    responses:
+      "200":
+        $ref: ../components/responses/responses.yaml#/getPatientThreshold200
+      "304":
+        $ref: ../../cache/components/responses/responses.yaml#/NotModified
+      "401":
+        $ref: ../../common/components/responses/responses.yaml#/Unauthorized
+      "403":
+        $ref: ../../common/components/responses/responses.yaml#/Forbidden
+      "404":
+        $ref: ../components/responses/responses.yaml#/ThresholdNotFound
+    parameters:
+      - $ref: ../../common/components/parameters/parameters.yaml#/patientId
+      - $ref: ../components/parameters/parameters.yaml#/seuilId
+      - $ref: ../../cache/components/parameters/parameters.yaml#/ifNoneMatch
+  patch:
+    tags:
+      - Seuils
+    operationId: updatePatientThreshold
+    summary: Adapter les valeurs d’un seuil ou l’activer ou le désactiver pour ajuster la surveillance
+      du patient.
+    description: |
+      Un seul seuil actif est autorisé par patient et type de mesure. La désactivation conserve le seuil.
+      Le corps doit être non vide. Le backend vérifie valeurMin <= valeurMax sur l’état final, en combinant les modifications avec les valeurs conservées.
+      Scope soignant requis (403 sinon).
+      Le patient doit exister et être suivi par le soignant, avec un consentement ACTIF envers lui, et le seuil doit lui appartenir, y compris pour un seuil d’un autre patient ; sinon 404 (BOLA, en écriture). Le consentement est contrôlé dans la même transaction que la modification.
+      En V2, If-Match est obligatoire : une valeur ne correspondant plus à l’état courant donne 412, et une absence peut encore donner 428.
+      Ordre des contrôles : 401, 403, 404, 428, 412 (RFC 9110, les préconditions précèdent le traitement du contenu), puis 400 et 409.
+      Le Service vérifie l’ETag sur la ligne verrouillée et écrit dans la même transaction.
+    x-caller: soignant
+    security:
+      - bearerAuth:
+          - soignant
+    responses:
+      "200":
+        $ref: ../components/responses/responses.yaml#/updatePatientThreshold200
+      "400":
+        $ref: ../components/responses/responses.yaml#/updatePatientThreshold400
+      "401":
+        $ref: ../../common/components/responses/responses.yaml#/Unauthorized
+      "403":
+        $ref: ../../common/components/responses/responses.yaml#/Forbidden
+      "404":
+        $ref: ../components/responses/responses.yaml#/updatePatientThreshold404
+      "409":
+        $ref: ../components/responses/responses.yaml#/updatePatientThreshold409
+      "412":
+        $ref: ../../cache/components/responses/responses.yaml#/PreconditionFailed
+      "428":
+        $ref: ../../cache/components/responses/responses.yaml#/PreconditionRequired
+    parameters:
+      - $ref: ../../common/components/parameters/parameters.yaml#/patientId
+      - $ref: ../components/parameters/parameters.yaml#/seuilId
+      - $ref: ../../cache/components/parameters/parameters-v2.yaml#/ifMatch
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/schemas.yaml#/ThresholdPatch
+          examples:
+            exemple:
+              $ref: ../components/examples/examples.yaml#/updatePatientThresholdRequest

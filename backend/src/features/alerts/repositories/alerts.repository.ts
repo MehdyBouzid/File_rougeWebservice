@@ -20,6 +20,7 @@ export class AlertsRepository {
     @InjectRepository(Alert) private readonly alerts: Repository<Alert>,
   ) {}
 
+  /** Retourne les seuils actifs du patient, lus dans la transaction `manager`. */
   findActiveThresholds(
     manager: EntityManager,
     patientId: string,
@@ -29,13 +30,21 @@ export class AlertsRepository {
       .findBy({ idPatient: patientId, actif: true });
   }
 
-  async saveAll(
+  /**
+   * Insère les alertes en une requête. Les identifiants sont générés par l'application : un INSERT direct
+   * suffit, sans la lecture préalable de `save()`.
+   */
+  async insertAll(
     manager: EntityManager,
     alerts: DeepPartial<Alert>[],
   ): Promise<void> {
-    await manager.getRepository(Alert).save(alerts);
+    await manager.getRepository(Alert).insert(alerts);
   }
 
+  /**
+   * Associe les alertes à leurs soignants destinataires (RECEVOIR) ; sans destinataire, n'écrit
+   * rien.
+   */
   async addRecipients(
     manager: EntityManager,
     recipients: DeepPartial<AlertRecipient>[],
@@ -44,21 +53,28 @@ export class AlertsRepository {
     await manager.getRepository(AlertRecipient).insert(recipients);
   }
 
-  // Transition atomique : l'UPDATE ne réussit que si l'alerte est encore ACTIVE. Deux
-  // acquittements simultanés sont donc sérialisés par PostgreSQL, et un seul aboutit.
+  /**
+   * Change le statut d'une alerte seulement si elle est encore ACTIVE, et indique si la transition a eu lieu.
+   * Deux acquittements simultanés sont sérialisés par PostgreSQL : un seul aboutit.
+   */
   async updateStatusIfActive(
     manager: EntityManager,
     alertId: string,
     statut: AlertStatus,
   ): Promise<boolean> {
-    const { affected } = await manager
+    const updateResult = await manager
       .getRepository(Alert)
-      .update({ idAlerte: alertId, statut: AlertStatus.ACTIVE }, { statut });
-    return affected === 1;
+      .update(
+        { idAlerte: alertId, statut: AlertStatus.ACTIVE },
+        { statut: statut },
+      );
+    return updateResult.affected === 1;
   }
 
-  // Alertes des patients accessibles au soignant (suivi + consentement actif), filtrées
-  // avant le comptage et la pagination. Le patient n'est lu que par son identité.
+  /**
+   * Retourne une page d'alertes des patients accessibles au soignant (suivi et consentement actif), avec le total.
+   * L'accès est filtré avant le comptage et la pagination ; le patient n'est lu que par son identité.
+   */
   listAccessible(
     caregiverId: string,
     filters: AlertFilters,
@@ -92,12 +108,20 @@ export class AlertsRepository {
     });
   }
 
+  /**
+   * Retourne une alerte avec sa mesure et son seuil si son patient est accessible au soignant,
+   * sinon `null`.
+   */
   findAccessible(
     caregiverId: string,
     alertId: string,
     manager?: EntityManager,
   ): Promise<Alert | null> {
-    const repository = manager ? manager.getRepository(Alert) : this.alerts;
+    // Sans transaction en cours, le Repository utilise son propre accès.
+    let repository = this.alerts;
+    if (manager) {
+      repository = manager.getRepository(Alert);
+    }
     return repository.findOne({
       select: {
         idAlerte: true,

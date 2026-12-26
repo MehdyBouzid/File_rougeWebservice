@@ -2,7 +2,9 @@
 
 Un consentement représente l’accord d’un patient pour l’accès d’un soignant à ses données. Le patient peut consulter ses accords et en retirer un pour bloquer les accès futurs concernés.
 
-Les routes sont déclarées et fermées par défaut (`401` avec `WWW-Authenticate: Bearer`) jusqu’au raccordement de JWT. Le Service implémente la liste et le retrait transactionnel. Sources : [opérations consentements](paths/consents.yaml), schémas `ConsentList`, `Consent` et `ConsentCaregiver` dans [schemas.yaml](components/schemas/schemas.yaml) et [décision de conception](../../docs/design.md#représentation-des-consentements).
+Le Service implémente la liste et le retrait transactionnel. État des routes : [Routes et traitements présents](../../backend/README.md#routes-et-traitements-présents).
+
+Sources : [opérations consentements](paths/consents.yaml), schémas `ConsentList`, `Consent` et `ConsentCaregiver` dans [schemas.yaml](components/schemas/schemas.yaml) et [décision de conception](../../docs/design.md#représentation-des-consentements).
 
 ## Qui peut agir ?
 
@@ -31,7 +33,9 @@ La réponse est un objet `{ "items": [...] }`, sans pagination. Chaque élément
 }
 ```
 
-Cette identité minimale permet au patient de reconnaître la personne avant un retrait. Elle n’expose pas le [profil du soignant](../caregivers/caregivers-contract.md#identité-minimale-dans-les-consentements) : ni e-mail, ni spécialité, ni autres relations.
+Cette identité minimale permet au patient de reconnaître la personne avant un retrait.
+
+Elle n’expose pas le [profil du soignant](../caregivers/caregivers-contract.md#identité-minimale-dans-les-consentements) : ni e-mail, ni spécialité, ni autres relations.
 
 `dateDebut` et `dateFin` sont des chaînes ISO 8601 UTC ou `null`. `etat` est calculé : `ACTIF` si le début est renseigné et atteint, et si la fin est absente ou strictement future ; `INACTIF` sinon.
 
@@ -53,7 +57,9 @@ Cette identité minimale permet au patient de reconnaître la personne avant un 
 }
 ```
 
-L’exemple suppose une consultation après la date de début. Les dates stockées sans fuseau suivent la convention UTC. La [décision de conception](../../docs/design.md#représentation-des-consentements) fixe ces règles ; `INACTIF` ne permet pas de distinguer expiration et retrait.
+L’exemple suppose une consultation après la date de début. Les dates stockées sans fuseau suivent la convention UTC.
+
+La [décision de conception](../../docs/design.md#représentation-des-consentements) fixe ces règles ; `INACTIF` ne permet pas de distinguer expiration et retrait.
 
 **Réponses prévues**
 
@@ -79,7 +85,9 @@ retrait → accès futurs concernés bloqués
         → consentement, trace du retrait et historique des données conservés
 ```
 
-Retirer un accord ne supprime ni le consentement ni les mesures. Cette conservation ne définit pas un historique complet des renouvellements et retraits successifs. Le retrait fixe `dateFin` à l’instant courant UTC si elle est absente ou future. Si elle est déjà passée ou égale à maintenant, elle est conservée et la réponse reste `204`. La lecture et la mise à jour sont protégées par un verrou dans une même transaction.
+Retirer un accord ne supprime ni le consentement ni les mesures. Cette conservation ne définit pas un historique complet des renouvellements et retraits successifs. Le retrait fixe `dateFin` à l’instant courant UTC si elle est absente ou future.
+
+Si elle est déjà passée ou égale à maintenant, elle est conservée et la réponse reste `204`. La lecture et la mise à jour sont protégées par un verrou dans une même transaction.
 
 **Réponses prévues**
 
@@ -94,4 +102,4 @@ Les erreurs utilisent `application/problem+json` ; voir la [revue HTTP](../../do
 
 - Format contractuel des identifiants : le schéma `Identifier` partagé reste inchangé.
 - Renouvellement d’un consentement et multiplicité pour un même soignant.
-- Lien entre identité OAuth et patient, selon la [définition de sécurité](../security/components/security.yaml).
+- Fournisseur et flux OAuth, selon la [définition de sécurité](../auth-jwt/components/security.yaml). Le lien avec le patient suit l’[identité d’authentification](../../docs/design.md#identité-dauthentification).

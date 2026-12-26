@@ -10,19 +10,20 @@ export class PatientsRepository {
     @InjectRepository(Patient) private readonly patients: Repository<Patient>,
   ) {}
 
-  // Le suivi et un consentement actif sont requis pour chaque lecture.
+  /** Retourne un patient seulement si le soignant le suit et dispose d'un consentement actif. */
   findFollowedById(
     patientId: string,
     caregiverId: string,
   ): Promise<Patient | null> {
-    return this.patients.findOneBy({
-      idPatient: patientId,
-      ...patientsAccessibleTo(caregiverId),
-    });
+    const where = patientsAccessibleTo(caregiverId);
+    where.idPatient = patientId;
+    return this.patients.findOneBy(where);
   }
 
-  // L'accès est filtré avant la pagination et le comptage. `patientId` en dernier critère
-  // départage les homonymes : l'ordre reste stable d'une page à l'autre.
+  /**
+   * Retourne une page de patients accessibles au soignant, avec le total. L'accès est filtré avant la
+   * pagination et le comptage ; `patientId` en dernier critère départage les homonymes et rend l'ordre stable d'une page à l'autre.
+   */
   listFollowed(
     caregiverId: string,
     page: number,

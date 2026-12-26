@@ -20,6 +20,7 @@ import { ConsentsService } from '../services/consents.service';
 export class ConsentsController {
   constructor(private readonly consentsService: ConsentsService) {}
 
+  /** Liste les consentements du patient authentifié. */
   @Get()
   listMyConsents(
     @Req() request: AuthenticatedPatientRequest,
@@ -27,6 +28,7 @@ export class ConsentsController {
     return this.consentsService.listMyConsents(request.user.patientId);
   }
 
+  /** Retire un consentement du patient authentifié (204, sans corps). */
   @Delete(':consentId')
   @HttpCode(HttpStatus.NO_CONTENT)
   withdrawConsent(

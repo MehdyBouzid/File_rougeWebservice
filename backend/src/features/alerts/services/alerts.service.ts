@@ -6,6 +6,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DataSource, type DeepPartial, type EntityManager } from 'typeorm';
+import {
+  DEFAULT_PAGE,
+  DEFAULT_PAGE_SIZE,
+} from '../../../common/http/pagination-query.dto';
 import { buildPaginationLinks } from '../../../common/http/pagination.util';
 import { MeasurementType } from '../../../common/types/measurement-type.enum';
 import {
@@ -15,7 +19,11 @@ import {
 import { CaregiversService } from '../../caregivers/services/caregivers.service';
 import type { Measurement } from '../../measurements/entities/measurement.entity';
 import type { Threshold } from '../../thresholds/entities/threshold.entity';
-import type { AlertDetailDto, AlertPageDto } from '../dto/alert-response.dto';
+import {
+  AlertDetailDto,
+  type AlertPageDto,
+  AlertSummaryDto,
+} from '../dto/alert-response.dto';
 import type { AlertUpdateDto } from '../dto/alert-update.dto';
 import type { ListAlertsQueryDto } from '../dto/list-alerts-query.dto';
 import { type Alert, AlertStatus } from '../entities/alert.entity';
@@ -39,8 +47,10 @@ export class AlertsService {
     private readonly caregiversService: CaregiversService,
   ) {}
 
-  // Appelée dans la transaction d'ingestion : les alertes et leurs destinataires suivent les
-  // mesures enregistrées, ou sont annulés avec elles.
+  /**
+   * Crée les alertes des mesures qui franchissent un seuil actif, avec leurs destinataires. Appelée dans la
+   * transaction d'ingestion : alertes et destinataires suivent les mesures enregistrées, ou sont annulés avec elles.
+   */
   async evaluateMeasurementsAndCreateAlerts(
     manager: EntityManager,
     patientId: string,
@@ -68,7 +78,7 @@ export class AlertsService {
         const idAlerte = randomUUID();
         createdAlertIds.push(idAlerte);
         alerts.push({
-          idAlerte,
+          idAlerte: idAlerte,
           horodatage: createdAt,
           valeurSeuil: breachedBound,
           statut: AlertStatus.ACTIVE,
@@ -80,7 +90,7 @@ export class AlertsService {
     if (alerts.length === 0) {
       return { createdAlertIds: [], recipientCaregiverIds: [] };
     }
-    await this.alertsRepository.saveAll(manager, alerts);
+    await this.alertsRepository.insertAll(manager, alerts);
 
     // Destinataires : les soignants qui suivent le patient avec un consentement actif au
     // moment de la création. Chacun reçoit toutes les alertes créées.
@@ -93,14 +103,20 @@ export class AlertsService {
     const recipients: Array<{ idAlerte: string; idSoignant: string }> = [];
     for (const idAlerte of createdAlertIds) {
       for (const idSoignant of recipientCaregiverIds) {
-        recipients.push({ idAlerte, idSoignant });
+        recipients.push({ idAlerte: idAlerte, idSoignant: idSoignant });
       }
     }
     await this.alertsRepository.addRecipients(manager, recipients);
 
-    return { createdAlertIds, recipientCaregiverIds };
+    return {
+      createdAlertIds: createdAlertIds,
+      recipientCaregiverIds: recipientCaregiverIds,
+    };
   }
 
+  /**
+   * Prépare la notification push des nouvelles alertes ; sans alerte ni destinataire, ne fait rien.
+   */
   notifyCaregiversOfNewAlerts(
     recipientCaregiverIds: string[],
     alertsCount: number,
@@ -114,47 +130,58 @@ export class AlertsService {
     );
   }
 
+  /** Retourne la page d'alertes accessibles au soignant, avec totaux et liens de navigation. */
   async listAlerts(
     caregiverId: string,
     query: ListAlertsQueryDto,
   ): Promise<AlertPageDto> {
-    const { start, end } = parseAndValidateDateRange(
-      query.startDate,
-      query.endDate,
-    );
-    const page = query.page ?? 0;
-    const size = query.size ?? 50;
+    const dateRange = parseAndValidateDateRange(query.startDate, query.endDate);
+    let page = DEFAULT_PAGE;
+    if (query.page !== undefined) {
+      page = query.page;
+    }
+    let size = DEFAULT_PAGE_SIZE;
+    if (query.size !== undefined) {
+      size = query.size;
+    }
 
     // Un soignant inexploitable ou un filtre patientId invalide, inexistant ou inaccessible
     // donne une liste vide en 200 (jamais 403 ni 404) : un filtre n'élargit aucun droit.
     let alerts: Alert[] = [];
     let totalItems = 0;
-    const identifiersAreValid =
-      isUuid(caregiverId) && (!query.patientId || isUuid(query.patientId));
-    if (identifiersAreValid) {
-      [alerts, totalItems] = await this.alertsRepository.listAccessible(
-        caregiverId,
-        { patientId: query.patientId, status: query.status, start, end },
-        page,
-        size,
-      );
+    let areIdentifiersValid = isUuid(caregiverId);
+    if (areIdentifiersValid && query.patientId) {
+      areIdentifiersValid = isUuid(query.patientId);
+    }
+    if (areIdentifiersValid) {
+      const accessibleAlertsWithCount =
+        await this.alertsRepository.listAccessible(
+          caregiverId,
+          {
+            patientId: query.patientId,
+            status: query.status,
+            start: dateRange.start,
+            end: dateRange.end,
+          },
+          page,
+          size,
+        );
+      alerts = accessibleAlertsWithCount[0];
+      totalItems = accessibleAlertsWithCount[1];
     }
     const totalPages = Math.ceil(totalItems / size);
 
+    const items: AlertSummaryDto[] = [];
+    for (const alert of alerts) {
+      items.push(new AlertSummaryDto(alert));
+    }
+
     return {
-      items: alerts.map((alert) => ({
-        alertId: alert.idAlerte,
-        patientId: alert.mesure.idPatient,
-        nomPatient: alert.mesure.patient.nom ?? '',
-        prenomPatient: alert.mesure.patient.prenom ?? '',
-        typeMesure: alert.seuil.typeMesure,
-        horodatage: alert.horodatage.toISOString(),
-        statut: alert.statut,
-      })),
-      page,
-      size,
-      totalItems,
-      totalPages,
+      items: items,
+      page: page,
+      size: size,
+      totalItems: totalItems,
+      totalPages: totalPages,
       links: buildPaginationLinks('/alerts', page, size, totalPages, {
         patientId: query.patientId,
         status: query.status,
@@ -164,6 +191,7 @@ export class AlertsService {
     };
   }
 
+  /** Retourne le détail d'une alerte accessible au soignant, ou 404. */
   async getAlertDetail(
     caregiverId: string,
     alertId: string,
@@ -172,6 +200,10 @@ export class AlertsService {
     return this.toAlertDetailDto(alert);
   }
 
+  /**
+   * Acquitte une alerte dans une transaction : 404 si elle est inaccessible, 409 si elle est déjà
+   * traitée.
+   */
   acknowledgeAlert(
     caregiverId: string,
     alertId: string,
@@ -211,26 +243,40 @@ export class AlertsService {
     });
   }
 
-  // Alerte inexistante, patient non suivi ou sans consentement actif : même 404 (BOLA).
+  /**
+   * Retourne l'alerte accessible au soignant. Alerte inexistante, patient non suivi ou sans
+   * consentement actif donnent le même 404 (protection BOLA).
+   */
   private async findAccessibleAlert(
     caregiverId: string,
     alertId: string,
     manager?: EntityManager,
   ): Promise<Alert> {
-    if (isUuid(caregiverId) && isUuid(alertId)) {
-      const alert = manager
-        ? await this.alertsRepository.findAccessible(
-            caregiverId,
-            alertId,
-            manager,
-          )
-        : await this.alertsRepository.findAccessible(caregiverId, alertId);
-      if (alert) return alert;
+    if (!isUuid(caregiverId) || !isUuid(alertId)) {
+      throw new NotFoundException('Alerte introuvable.');
     }
-    throw new NotFoundException('Alerte introuvable.');
+
+    // Sans transaction en cours, le Repository utilise son propre accès (appel à 2 arguments).
+    let alert: Alert | null;
+    if (manager) {
+      alert = await this.alertsRepository.findAccessible(
+        caregiverId,
+        alertId,
+        manager,
+      );
+    } else {
+      alert = await this.alertsRepository.findAccessible(caregiverId, alertId);
+    }
+    if (!alert) {
+      throw new NotFoundException('Alerte introuvable.');
+    }
+    return alert;
   }
 
-  // Chaque type de seuil surveille un champ de la mesure ; c'est aussi la `valeurMesuree` exposée.
+  /**
+   * Retourne le champ de la mesure surveillé par le type de seuil ; c'est aussi la `valeurMesuree`
+   * exposée.
+   */
   private getMeasuredValue(
     measurement: Pick<Measurement, 'frequenceCardiaque' | 'spo2' | 'pas'>,
     typeMesure: MeasurementType,
@@ -245,8 +291,10 @@ export class AlertsService {
     }
   }
 
-  // Renvoie la borne franchie, ou null si la valeur est dans l'intervalle.
-  // Une valeur égale à une borne n'est pas un dépassement.
+  /**
+   * Retourne la borne franchie, ou `null` si la valeur est dans l'intervalle.
+   * Une valeur égale à une borne n'est pas un dépassement.
+   */
   private findBreachedBound(
     value: number,
     threshold: Threshold,
@@ -256,18 +304,12 @@ export class AlertsService {
     return null;
   }
 
+  /** Construit le détail de l'alerte avec la valeur mesurée du champ surveillé. */
   private toAlertDetailDto(alert: Alert): AlertDetailDto {
-    return {
-      alertId: alert.idAlerte,
-      patientId: alert.mesure.idPatient,
-      typeMesure: alert.seuil.typeMesure,
-      valeurMesuree: this.getMeasuredValue(
-        alert.mesure,
-        alert.seuil.typeMesure,
-      ),
-      valeurSeuil: alert.valeurSeuil,
-      statut: alert.statut,
-      horodatage: alert.horodatage.toISOString(),
-    };
+    const measuredValue = this.getMeasuredValue(
+      alert.mesure,
+      alert.seuil.typeMesure,
+    );
+    return new AlertDetailDto(alert, measuredValue);
   }
 }

@@ -14,6 +14,7 @@ export interface AuthenticatedAlertsRequest extends Request {
 
 @Injectable()
 export class AlertsAccessGuard implements CanActivate {
+  /** Refuse toute requête (401) tant que l'authentification soignant n'est pas raccordée. */
   canActivate(context: ExecutionContext): boolean {
     // Refus systématique jusqu’au raccordement de JWT et du scope soignant.
     context

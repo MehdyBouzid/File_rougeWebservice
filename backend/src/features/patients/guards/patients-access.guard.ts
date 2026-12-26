@@ -14,6 +14,7 @@ export interface AuthenticatedCaregiverRequest extends Request {
 
 @Injectable()
 export class PatientsAccessGuard implements CanActivate {
+  /** Refuse toute requête (401) tant que l'authentification soignant n'est pas raccordée. */
   canActivate(context: ExecutionContext): boolean {
     // Refus systématique, même avec un Bearer ou request.user déjà présent.
     // Avant toute ouverture : vérifier JWT, scope et rattachement au soignant.

@@ -1,8 +1,9 @@
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 
 export class CreateConsents1794929035073 implements MigrationInterface {
+  /** Crée la table CONSENTEMENT, liée à un patient et à un soignant. */
   public async up(queryRunner: QueryRunner): Promise<void> {
-    // Prérequis : PATIENT et SOIGNANT, dont la migration relève d’Ethan.
+    // Prérequis : PATIENT et SOIGNANT.
     // Nullabilité et chronologie des dates restent ouvertes : aucun CHECK ajouté.
     await queryRunner.query(`
       CREATE TABLE public.consentement (
@@ -32,6 +33,7 @@ export class CreateConsents1794929035073 implements MigrationInterface {
     `);
   }
 
+  /** Supprime la table CONSENTEMENT. */
   public async down(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query('DROP TABLE public.consentement');
   }

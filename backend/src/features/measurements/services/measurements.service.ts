@@ -11,6 +11,10 @@ import {
   type EntityManager,
   QueryFailedError,
 } from 'typeorm';
+import {
+  DEFAULT_PAGE,
+  DEFAULT_PAGE_SIZE,
+} from '../../../common/http/pagination-query.dto';
 import { buildPaginationLinks } from '../../../common/http/pagination.util';
 import {
   isUuid,
@@ -23,9 +27,10 @@ import {
 import { CaregiversService } from '../../caregivers/services/caregivers.service';
 import type { ListMeasurementsQueryDto } from '../dto/list-measurements-query.dto';
 import type { MeasurementBatchDto } from '../dto/measurement-batch.dto';
-import type {
+import {
   BatchReceiptDto,
-  MeasurementPageDto,
+  type MeasurementPageDto,
+  MeasurementResponseDto,
 } from '../dto/measurement-response.dto';
 import type { Measurement } from '../entities/measurement.entity';
 import { MeasurementsRepository } from '../repositories/measurements.repository';
@@ -39,6 +44,11 @@ export class MeasurementsService {
     private readonly alertsService: AlertsService,
   ) {}
 
+  /**
+   * Enregistre un lot de mesures et crée les alertes de dépassement de seuil, en une transaction.
+   * 404 si le patient est inconnu, 409 si le lot existe déjà, 400 si une valeur dépasse la capacité
+   * de stockage.
+   */
   async ingestBatch(dto: MeasurementBatchDto): Promise<BatchReceiptDto> {
     if (!isUuid(dto.patientId)) {
       throw new NotFoundException('Patient introuvable.');
@@ -46,21 +56,22 @@ export class MeasurementsService {
 
     // Lot, mesures, évaluation des seuils et alertes partagent une transaction :
     // tout est enregistré, ou rien.
-    const alertResult = await this.dataSource
-      .transaction((manager) =>
-        this.saveBatchAndEvaluateThresholds(manager, dto),
-      )
-      .catch((error: unknown) => {
-        if (
-          error instanceof QueryFailedError &&
-          (error.driverError as { code?: string }).code === '22003'
-        ) {
-          throw new BadRequestException(
-            'Une valeur dépasse la capacité de stockage des mesures.',
-          );
-        }
-        throw error;
+    let alertResult: ThresholdEvaluationResult;
+    try {
+      alertResult = await this.dataSource.transaction((manager) => {
+        return this.saveBatchAndEvaluateThresholds(manager, dto);
       });
+    } catch (error) {
+      if (
+        error instanceof QueryFailedError &&
+        (error.driverError as { code?: string }).code === '22003'
+      ) {
+        throw new BadRequestException(
+          'Une valeur dépasse la capacité de stockage des mesures.',
+        );
+      }
+      throw error;
+    }
 
     // Après le commit : aucune notification ne part pour un lot annulé.
     this.alertsService.notifyCaregiversOfNewAlerts(
@@ -68,13 +79,17 @@ export class MeasurementsService {
       alertResult.createdAlertIds.length,
     );
 
-    return {
-      batchId: dto.batchId,
-      patientId: dto.patientId,
-      count: dto.measurements.length,
-    };
+    return new BatchReceiptDto(
+      dto.batchId,
+      dto.patientId,
+      dto.measurements.length,
+    );
   }
 
+  /**
+   * Retourne la page de mesures d'un patient accessible au soignant, avec totaux et liens de
+   * navigation.
+   */
   async listPatientMeasurements(
     caregiverId: string,
     patientId: string,
@@ -82,41 +97,50 @@ export class MeasurementsService {
   ): Promise<MeasurementPageDto> {
     // Patient inexistant, non suivi ou sans consentement actif : même 404 (BOLA).
     // Les accès sont contrôlés avant la période (voir docs/api.md).
-    if (
-      !isUuid(patientId) ||
-      !(await this.caregiversService.hasAccessToPatient(caregiverId, patientId))
-    ) {
+    if (!isUuid(patientId)) {
+      throw new NotFoundException('Patient introuvable.');
+    }
+    const hasAccess = await this.caregiversService.hasAccessToPatient(
+      caregiverId,
+      patientId,
+    );
+    if (!hasAccess) {
       throw new NotFoundException('Patient introuvable.');
     }
 
-    const { start, end } = parseAndValidateDateRange(
-      query.startDate,
-      query.endDate,
-    );
-    const page = query.page ?? 0;
-    const size = query.size ?? 50;
+    const dateRange = parseAndValidateDateRange(query.startDate, query.endDate);
+    let page = DEFAULT_PAGE;
+    if (query.page !== undefined) {
+      page = query.page;
+    }
+    let size = DEFAULT_PAGE_SIZE;
+    if (query.size !== undefined) {
+      size = query.size;
+    }
 
-    const [measurements, totalItems] =
+    const measurementsWithCount =
       await this.measurementsRepository.listForPatient(
         patientId,
-        start,
-        end,
+        dateRange.start,
+        dateRange.end,
         page,
         size,
       );
+    const measurements = measurementsWithCount[0];
+    const totalItems = measurementsWithCount[1];
     const totalPages = Math.ceil(totalItems / size);
 
+    const measurementDtos: MeasurementResponseDto[] = [];
+    for (const measurement of measurements) {
+      measurementDtos.push(new MeasurementResponseDto(measurement));
+    }
+
     return {
-      items: measurements.map((measurement) => ({
-        horodatage: measurement.horodatage.toISOString(),
-        frequenceCardiaque: measurement.frequenceCardiaque,
-        spo2: measurement.spo2,
-        pas: measurement.pas,
-      })),
-      page,
-      size,
-      totalItems,
-      totalPages,
+      items: measurementDtos,
+      page: page,
+      size: size,
+      totalItems: totalItems,
+      totalPages: totalPages,
       links: buildPaginationLinks(
         `/patients/${encodeURIComponent(patientId)}/measurements`,
         page,
@@ -127,7 +151,10 @@ export class MeasurementsService {
     };
   }
 
-  // Corps de la transaction d'ingestion : chaque étape lit le résultat de la précédente.
+  /**
+   * Exécute les étapes de la transaction d'ingestion : lot, mesures, puis évaluation des seuils.
+   * Chaque étape lit le résultat de la précédente.
+   */
   private async saveBatchAndEvaluateThresholds(
     manager: EntityManager,
     dto: MeasurementBatchDto,
@@ -144,14 +171,14 @@ export class MeasurementsService {
 
     // Chaque relevé est rattaché au patient du lot.
     const newMeasurements: DeepPartial<Measurement>[] = [];
-    for (const item of dto.measurements) {
+    for (const receivedMeasurement of dto.measurements) {
       newMeasurements.push({
         idMesure: randomUUID(),
         idPatient: dto.patientId,
-        horodatage: new Date(item.horodatage),
-        frequenceCardiaque: item.frequenceCardiaque,
-        spo2: item.spo2,
-        pas: item.pas,
+        horodatage: new Date(receivedMeasurement.horodatage),
+        frequenceCardiaque: receivedMeasurement.frequenceCardiaque,
+        spo2: receivedMeasurement.spo2,
+        pas: receivedMeasurement.pas,
       });
     }
     const savedMeasurements = await this.measurementsRepository.saveAll(
@@ -166,8 +193,10 @@ export class MeasurementsService {
     );
   }
 
-  // Un batchId déjà reçu est refusé, même avec un contenu identique : la clé primaire du lot
-  // le garantit, y compris pour deux envois simultanés.
+  /**
+   * Enregistre le lot ; un `batchId` déjà reçu est refusé (409), même avec un contenu identique.
+   * La clé primaire du lot le garantit, y compris pour deux envois simultanés.
+   */
   private async registerBatch(
     manager: EntityManager,
     dto: MeasurementBatchDto,
@@ -186,9 +215,10 @@ export class MeasurementsService {
     }
   }
 
+  /** Indique si l'erreur est une violation de contrainte d'unicité PostgreSQL (23505). */
   private isUniqueViolation(error: unknown): boolean {
     if (!(error instanceof QueryFailedError)) return false;
-    const { code } = error.driverError as { code?: string };
-    return code === '23505';
+    const driverError = error.driverError as { code?: string };
+    return driverError.code === '23505';
   }
 }
