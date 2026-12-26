@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"
+               xmlns:tns="urn:ch-sainte-victoire:gestion-lits">
+  <soap:Body>
+    <soap:Fault>
+      <faultcode>soap:Client</faultcode>
+      <faultstring>L&apos;identifiant patient &quot;ABC-INVALIDE&quot; ne respecte pas le format IPP-[0-9]{8}.</faultstring>
+      <detail>
+        <PatientInconnuFault>
+          <code>IPP_INVALIDE</code>
+          <message>L&apos;identifiant patient &quot;ABC-INVALIDE&quot; ne respecte pas le format IPP-[0-9]{8}.</message>
+          <champ>ippPatient</champ>
+          <valeurRecue>ABC-INVALIDE</valeurRecue>
+        </PatientInconnuFault>
+      </detail>
+    </soap:Fault>
+  </soap:Body>
+</soap:Envelope>

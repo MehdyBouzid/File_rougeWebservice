@@ -1,0 +1,29 @@
+# 1. Service SOAP public (NumberConversion)
+curl -s -X POST https://www.dataaccess.com/webservicesserver/NumberConversion.wso \
+  -H 'Content-Type: text/xml; charset=utf-8' \
+  --data @n4/exemples/public-requete.xml
+
+curl -s -X POST https://www.dataaccess.com/webservicesserver/NumberConversion.wso \
+  -H 'Content-Type: text/xml; charset=utf-8' \
+  --data @n4/exemples/public-requete-erreur.xml
+
+# 2. Vérifier que le WSDL du service ServiceGestionLits est servi
+curl -s http://localhost:8000/ws/gestion-lits?wsdl
+
+# 3. Appel nominal — ConsulterLitsDisponibles (HTTP 200)
+curl -i -s -X POST http://localhost:8000/ws/gestion-lits \
+  -H 'Content-Type: text/xml; charset=utf-8' \
+  -H 'SOAPAction: "urn:ch-sainte-victoire:gestion-lits/ConsulterLitsDisponibles"' \
+  --data @n4/exemples/requete-consulter.xml
+
+# 4. Appel nominal — ReserverLit (HTTP 200)
+curl -i -s -X POST http://localhost:8000/ws/gestion-lits \
+  -H 'Content-Type: text/xml; charset=utf-8' \
+  -H 'SOAPAction: "urn:ch-sainte-victoire:gestion-lits/ReserverLit"' \
+  --data @n4/exemples/requete-nominale.xml
+
+# 5. Appel en erreur — ReserverLit avec IPP invalide (faute SOAP soap:Client en HTTP 500)
+curl -i -s -X POST http://localhost:8000/ws/gestion-lits \
+  -H 'Content-Type: text/xml; charset=utf-8' \
+  -H 'SOAPAction: "urn:ch-sainte-victoire:gestion-lits/ReserverLit"' \
+  --data @n4/exemples/requete-faute.xml

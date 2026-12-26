@@ -1,0 +1,13 @@
+# Conditions de succès — Projet SOA du CH Sainte-Victoire
+
+## Les 3 risques majeurs, propres au cas
+
+1. **Persistance des doublons d’identité (3 % des dossiers) pendant la transition.** Tant que la plateforme externe de prise de rendez-vous ou les services continuent de créer des patients sans passer par `ServiceIdentitePatient` (et sa qualification INS), de nouveaux doublons continuent d’alimenter le DPI et les logiciels de laboratoire/imagerie. Sans coupure franche des créations parallèles, le risque d’erreur médicale reste entier.
+2. **Dépendance commune à la GAP face à la disponibilité 24 h/24 sur 2 sites.** Trois services métier (`ServiceIdentitePatient`, `ServiceMouvementsHospitaliers`, `ServicePriseEnChargeMutuelle`) encapsulent la même GAP au démarrage. Si aucun mode dégradé n’est testé (réplica lecture seule pour l’identité, identité provisoire d’urgence, fonctionnement autonome de `ServiceGestionLits`), une panne ou une maintenance GAP bloque directement les urgences et la maternité.
+3. **Hétérogénéité des partenaires externes et conformité HDS / INS.** Les mutuelles ne basculeront pas toutes hors du fax en même temps, et la plateforme externe de RDV doit être certifiée HDS pour consommer le référentiel d’identité. Un fournisseur non conforme ou un maintien non encadré des tableaux blancs dans les services ferait échouer l’adoption sur les irritants les plus visibles.
+
+## Ce que j’exige en entrée
+
+- **Sponsor :** la Direction Générale du CH Sainte-Victoire, co-sponsorisée par la Direction des Soins, le président de la Commission Médicale d’Établissement (CME) et la DSI, pour imposer l’abandon des tableaux blancs/tableurs, arbitrer les règles d’identitovigilance entre services et négocier avec les éditeurs de la GAP et du DPI.
+- **Données de référence nettoyées :** un plan de dédoublonnage initial des ~3 % de doublons patients arbitré par l’équipe d’identitovigilance avant l’ouverture de `ServiceIdentitePatient` ; le référentiel complet et normalisé des 650 lits (codes `SITE_NORD`/`SITE_SUD`, services, chambres, typologies) avant le démarrage de `ServiceGestionLits` ; l’annuaire à jour des mutuelles partenaires et de leurs canaux dématérialisés.
+- **Gouvernance :** un catalogue officiel des 11 services attribuant un propriétaire métier et un propriétaire technique uniques par donnée de référence ; une revue obligatoire de chaque contrat (WSDL, OpenAPI/FHIR) avant implémentation ; une politique de versioning écrite (maintien 12 mois de toute version majeure remplacée) ; et le suivi trimestriel d’indicateurs métier (taux de doublons < 0,5 %, temps moyen de recherche de lit aux urgences, part des prises en charge mutuelles traitées sans fax).

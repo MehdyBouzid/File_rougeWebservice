@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"
+               xmlns:tns="urn:ch-sainte-victoire:gestion-lits">
+  <soap:Body>
+    <ConsulterLitsDisponiblesResponse xmlns="urn:ch-sainte-victoire:gestion-lits">
+      <horodatageConsultation>2026-12-13T12:57:42.174Z</horodatageConsultation>
+      <nombreTotalDisponibles>3</nombreTotalDisponibles>
+      <lits>
+        <idLit>LIT-NORD-MED-101</idLit>
+        <site>SITE_NORD</site>
+        <serviceCode>MED_INTERNE</serviceCode>
+        <chambre>N-101</chambre>
+        <typeLit>STANDARD</typeLit>
+        <statut>LIBRE</statut>
+        <disponibleDepuis>2026-12-13T07:30:00.000Z</disponibleDepuis>
+      </lits>
+      <lits>
+        <idLit>LIT-NORD-CHIR-204</idLit>
+        <site>SITE_NORD</site>
+        <serviceCode>CHIRURGIE</serviceCode>
+        <chambre>N-204</chambre>
+        <typeLit>STANDARD</typeLit>
+        <statut>LIBRE</statut>
+        <disponibleDepuis>2026-12-13T08:15:00.000Z</disponibleDepuis>
+      </lits>
+      <lits>
+        <idLit>LIT-NORD-REA-002</idLit>
+        <site>SITE_NORD</site>
+        <serviceCode>REANIMATION</serviceCode>
+        <chambre>N-REA02</chambre>
+        <typeLit>SOINS_INTENSIFS</typeLit>
+        <statut>LIBRE</statut>
+        <disponibleDepuis>2026-12-13T06:00:00.000Z</disponibleDepuis>
+      </lits>
+    </ConsulterLitsDisponiblesResponse>
+  </soap:Body>
+</soap:Envelope>

@@ -1,0 +1,12 @@
+{
+  "name": "ch-sainte-victoire-gestion-lits-soap",
+  "version": "1.0.0",
+  "description": "Prototype SOAP contract-first ServiceGestionLits (CH Sainte-Victoire, TP S14)",
+  "private": true,
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "soap": "^1.1.9"
+  }
+}

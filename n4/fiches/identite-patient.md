@@ -1,0 +1,17 @@
+# Fiche de service — `ServiceIdentitePatient`
+
+- **Type :** métier
+- **Capacité métier servie :** gérer l’identité et l’admission des patients (identification, qualification INS et identitovigilance)
+- **Propriétaire (métier et technique) :** responsable de la cellule d’identitovigilance (rattachée au Département d’Information Médicale) ; architecte référentiels de la DSI
+- **Consommateurs connus :** `ServiceAdmission`, `ServiceParcoursExamen`, `ServiceGestionLits`, `ServiceRendezVous` (plateforme externe de RDV), `ServiceDossierClinique` (DPI), `ServiceResultatsExamens`, urgences, bureau des entrées
+- **Opérations :**
+  - `RechercherPatient` : critères d’identité (`nom`, `prenom`, `dateNaissance`, `ins` ou `ippPatient`) → liste de dossiers correspondants avec statut de qualification INS et score de rapprochement ; faute `CriteresRechercheInsuffisantsFault`
+  - `QualifierIdentitePatient` : `ippPatient`, traits stricts vérifiés sur pièce d’identité → `ippPatient`, `insQualifie`, statut `QUALIFIE`, `dateQualification` ; fautes `PatientIntrouvableFault`, `CollisionIdentiteDetecteeFault`, `TeleserviceInsiIndisponibleFault`
+  - `CreerIdentitePatient` : identité civile, coordonnées, canal source → `ippPatient`, statut (`PROVISOIRE` ou `QUALIFIE`) ; fautes `DoublonProbableDetecteFault`, `IdentiteInvalideFault`
+  - `FusionnerDoublonsPatient` : `ippMaitre`, `ippDoublon`, `identifiantArbitre`, `motif` → `dateFusion`, lien d’historique actif ; fautes `PatientIntrouvableFault`, `FusionInterditeFault`, `OperateurNonHabiliteFault`
+- **Données maîtrisées :** unique **source de vérité** du référentiel maître d’identité des ~380 000 patients du CH Sainte-Victoire (IPP, INS qualifié, traits stricts d’identité civile, coordonnées, historique tracé des fusions de doublons)
+- **Dépendances :** GAP (encapsulée pour la persistance initiale), téléservice national INSi (qualification de l’INS), `ServiceSecuriteAudit` (habilitations et journal d’audit), `ServiceNotification` (signalement des doublons probables à la cellule d’identitovigilance)
+- **Contrat :** API REST/FHIR (`Patient`, opérations `$match` et `$merge`) décrite en OpenAPI 3.1 pour les nouveaux consommateurs (plateforme RDV, portail de pré-admission), complétée par une façade WSDL (`urn:ch-sainte-victoire:identite-patient`) et un pont HL7 v2 ADT pendant la transition avec le DPI ; versioning majeur dans l’URI (`/v1/`) et dans le namespace WSDL, maintien de l’ancienne version 12 mois
+- **Niveau de service (SLA) :** disponibilité **99,95 % 24 h/24, 7 j/7** (service le plus central de l’hôpital) ; réponse **< 250 ms pour 95 % des recherches** et **< 1,5 s** lors d’un appel au téléservice INSi ; environ 25 000 consultations et 800 créations/mises à jour par jour, pic de 3 000 appels par heure en matinée de consultations ; réplica de lecture de secours en cas de coupure GAP
+- **Sécurité :** authentification forte de chaque consommateur via l’API Gateway, contrôle strict par rôle (fusion réservée aux habilités `IDENTITOVIGILANCE`, lecture minimale exposée à la plateforme RDV externe) ; données personnelles (RGPD) et de santé hébergées chez un hébergeur certifié **HDS** conformément au RNIV ; aucune suppression physique et journalisation réglementaire de chaque lecture et fusion conservée 3 ans
+- **Cycle de vie :** candidat prioritaire, premier service à mettre en production (étape 1 de la trajectoire) après la campagne initiale de dédoublonnage ; revue du contrat tous les 6 mois
