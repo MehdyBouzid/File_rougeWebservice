@@ -35,6 +35,8 @@ import {
 import type { Measurement } from '../entities/measurement.entity';
 import { MeasurementsRepository } from '../repositories/measurements.repository';
 
+const PATIENT_NOT_FOUND = 'Patient introuvable.';
+
 @Injectable()
 export class MeasurementsService {
   constructor(
@@ -46,26 +48,31 @@ export class MeasurementsService {
 
   /**
    * Enregistre un lot de mesures et crée les alertes de dépassement de seuil, en une transaction.
-   * 404 si le patient est inconnu, 409 si le lot existe déjà, 400 si une valeur dépasse la capacité
-   * de stockage.
+   * 404 si le patient est inconnu ou n'est pas celui de la montre émettrice, 409 si le lot existe
+   * déjà, 400 si une valeur dépasse la capacité de stockage.
    */
-  async ingestBatch(dto: MeasurementBatchDto): Promise<BatchReceiptDto> {
-    if (!isUuid(dto.patientId)) {
-      throw new NotFoundException('Patient introuvable.');
+  async ingestBatch(
+    watchPatientId: string,
+    batch: MeasurementBatchDto,
+  ): Promise<BatchReceiptDto> {
+    if (!isUuid(batch.patientId)) {
+      throw new NotFoundException(PATIENT_NOT_FOUND);
+    }
+    // Une montre n'écrit que pour son patient ; la casse ne change pas un UUID.
+    if (batch.patientId.toLowerCase() !== watchPatientId.toLowerCase()) {
+      throw new NotFoundException(PATIENT_NOT_FOUND);
     }
 
     // Lot, mesures, évaluation des seuils et alertes partagent une transaction :
     // tout est enregistré, ou rien.
-    let alertResult: ThresholdEvaluationResult;
+    let thresholdEvaluation: ThresholdEvaluationResult;
     try {
-      alertResult = await this.dataSource.transaction((manager) => {
-        return this.saveBatchAndEvaluateThresholds(manager, dto);
+      thresholdEvaluation = await this.dataSource.transaction((manager) => {
+        return this.saveBatchAndEvaluateThresholds(manager, batch);
       });
     } catch (error) {
-      if (
-        error instanceof QueryFailedError &&
-        (error.driverError as { code?: string }).code === '22003'
-      ) {
+      // 22003 : valeur numérique hors de la capacité de la colonne PostgreSQL.
+      if (this.hasPostgresErrorCode(error, '22003')) {
         throw new BadRequestException(
           'Une valeur dépasse la capacité de stockage des mesures.',
         );
@@ -75,14 +82,14 @@ export class MeasurementsService {
 
     // Après le commit : aucune notification ne part pour un lot annulé.
     this.alertsService.notifyCaregiversOfNewAlerts(
-      alertResult.recipientCaregiverIds,
-      alertResult.createdAlertIds.length,
+      thresholdEvaluation.recipientCaregiverIds,
+      thresholdEvaluation.createdAlertIds.length,
     );
 
     return new BatchReceiptDto(
-      dto.batchId,
-      dto.patientId,
-      dto.measurements.length,
+      batch.batchId,
+      batch.patientId,
+      batch.measurements.length,
     );
   }
 
@@ -98,14 +105,14 @@ export class MeasurementsService {
     // Patient inexistant, non suivi ou sans consentement actif : même 404 (BOLA).
     // Les accès sont contrôlés avant la période (voir docs/api.md).
     if (!isUuid(patientId)) {
-      throw new NotFoundException('Patient introuvable.');
+      throw new NotFoundException(PATIENT_NOT_FOUND);
     }
     const hasAccess = await this.caregiversService.hasAccessToPatient(
       caregiverId,
       patientId,
     );
     if (!hasAccess) {
-      throw new NotFoundException('Patient introuvable.');
+      throw new NotFoundException(PATIENT_NOT_FOUND);
     }
 
     const dateRange = parseAndValidateDateRange(query.startDate, query.endDate);
@@ -157,24 +164,24 @@ export class MeasurementsService {
    */
   private async saveBatchAndEvaluateThresholds(
     manager: EntityManager,
-    dto: MeasurementBatchDto,
+    batch: MeasurementBatchDto,
   ): Promise<ThresholdEvaluationResult> {
     const patientExists = await this.measurementsRepository.patientExists(
       manager,
-      dto.patientId,
+      batch.patientId,
     );
     if (!patientExists) {
-      throw new NotFoundException('Patient introuvable.');
+      throw new NotFoundException(PATIENT_NOT_FOUND);
     }
 
-    await this.registerBatch(manager, dto);
+    await this.registerBatch(manager, batch);
 
     // Chaque relevé est rattaché au patient du lot.
     const newMeasurements: DeepPartial<Measurement>[] = [];
-    for (const receivedMeasurement of dto.measurements) {
+    for (const receivedMeasurement of batch.measurements) {
       newMeasurements.push({
         idMesure: randomUUID(),
-        idPatient: dto.patientId,
+        idPatient: batch.patientId,
         horodatage: new Date(receivedMeasurement.horodatage),
         frequenceCardiaque: receivedMeasurement.frequenceCardiaque,
         spo2: receivedMeasurement.spo2,
@@ -188,7 +195,7 @@ export class MeasurementsService {
 
     return this.alertsService.evaluateMeasurementsAndCreateAlerts(
       manager,
-      dto.patientId,
+      batch.patientId,
       savedMeasurements,
     );
   }
@@ -199,26 +206,29 @@ export class MeasurementsService {
    */
   private async registerBatch(
     manager: EntityManager,
-    dto: MeasurementBatchDto,
+    batch: MeasurementBatchDto,
   ): Promise<void> {
     try {
       await this.measurementsRepository.registerBatch(
         manager,
-        dto.batchId,
-        dto.patientId,
+        batch.batchId,
+        batch.patientId,
       );
     } catch (error) {
-      if (this.isUniqueViolation(error)) {
+      // 23505 : violation de contrainte d'unicité PostgreSQL.
+      if (this.hasPostgresErrorCode(error, '23505')) {
         throw new ConflictException('Ce lot de mesures a déjà été enregistré.');
       }
       throw error;
     }
   }
 
-  /** Indique si l'erreur est une violation de contrainte d'unicité PostgreSQL (23505). */
-  private isUniqueViolation(error: unknown): boolean {
-    if (!(error instanceof QueryFailedError)) return false;
+  /** Indique si l'erreur est un refus de PostgreSQL portant le code demandé. */
+  private hasPostgresErrorCode(error: unknown, expectedCode: string): boolean {
+    if (!(error instanceof QueryFailedError)) {
+      return false;
+    }
     const driverError = error.driverError as { code?: string };
-    return driverError.code === '23505';
+    return driverError.code === expectedCode;
   }
 }

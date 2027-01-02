@@ -164,7 +164,7 @@ Le suivi et un consentement `ACTIF` sont requis pour les quatre opérations Seui
 
 Cette règle est validée dans la [conception](../../docs/design.md#seuils--accès-et-historique).
 
-L’ordre contractuel décrit plus haut est couvert par les tests du Service et les tests HTTP ciblés. Les routes restent fermées en `401` tant que JWT n’est pas raccordé.
+L’ordre contractuel décrit plus haut est couvert par les tests du Service et les tests HTTP ciblés. Les routes des Seuils exigent un jeton `soignant`.
 
 ## Décisions restant à valider
 

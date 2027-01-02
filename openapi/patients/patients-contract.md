@@ -4,7 +4,7 @@ Le soignant retrouve les patients qu’il suit et consulte leurs informations. L
 
 Le Repository filtre par suivi et consentement actif.
 
-État d’implémentation (routes, [Guard Patients](../../backend/src/features/patients/guards/patients-access.guard.ts)) : [Routes et traitements présents](../../backend/README.md#routes-et-traitements-présents).
+État d’implémentation (routes, [Guard JWT](../../backend/src/features/auth-jwt/guards/auth-jwt.guard.ts)) : [Routes et traitements présents](../../backend/README.md#routes-et-traitements-présents).
 
 Sources : [opérations patients](paths/patients.yaml), schémas `Patient` et `PatientPage` dans [schemas.yaml](components/schemas/schemas.yaml).
 

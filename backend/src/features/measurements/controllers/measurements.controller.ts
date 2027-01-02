@@ -12,10 +12,12 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Response } from 'express';
-import {
-  type AuthenticatedMeasurementsRequest,
-  MeasurementsAccessGuard,
-} from '../guards/measurements-access.guard';
+import { RequiredScope } from '../../auth-jwt/decorators/required-scope.decorator';
+import { AuthJwtGuard } from '../../auth-jwt/guards/auth-jwt.guard';
+import type {
+  AuthenticatedCaregiverRequest,
+  AuthenticatedPatientRequest,
+} from '../../auth-jwt/interfaces/authenticated-request.interface';
 import { ListMeasurementsQueryDto } from '../dto/list-measurements-query.dto';
 import { MeasurementBatchDto } from '../dto/measurement-batch.dto';
 import type {
@@ -25,18 +27,23 @@ import type {
 import { MeasurementsService } from '../services/measurements.service';
 
 @Controller()
-@UseGuards(MeasurementsAccessGuard)
 export class MeasurementsController {
   constructor(private readonly measurementsService: MeasurementsService) {}
 
   /** Reçoit un lot de mesures (201) et renvoie son URL dans l'en-tête `Location`. */
   @Post('measurements')
+  @UseGuards(AuthJwtGuard)
+  @RequiredScope('montre')
   @HttpCode(HttpStatus.CREATED)
   async ingestMeasurements(
-    @Body() dto: MeasurementBatchDto,
+    @Req() request: AuthenticatedPatientRequest,
+    @Body() batch: MeasurementBatchDto,
     @Res({ passthrough: true }) response: Response,
   ): Promise<BatchReceiptDto> {
-    const receipt = await this.measurementsService.ingestBatch(dto);
+    const receipt = await this.measurementsService.ingestBatch(
+      request.user.patientId,
+      batch,
+    );
     response.setHeader(
       'Location',
       `/measurements/${encodeURIComponent(receipt.batchId)}`,
@@ -48,8 +55,10 @@ export class MeasurementsController {
    * Liste paginée des mesures d'un patient suivi par le soignant, avec filtre de période optionnel.
    */
   @Get('patients/:patientId/measurements')
+  @UseGuards(AuthJwtGuard)
+  @RequiredScope('soignant')
   listPatientMeasurements(
-    @Req() request: AuthenticatedMeasurementsRequest,
+    @Req() request: AuthenticatedCaregiverRequest,
     @Param('patientId') patientId: string,
     @Query() query: ListMeasurementsQueryDto,
   ): Promise<MeasurementPageDto> {

@@ -28,6 +28,8 @@ ingestion:
         $ref: ../../common/components/responses/responses.yaml#/PatientNotFound
       "409":
         $ref: ../components/responses/responses.yaml#/ingestMeasurements409
+      "500":
+        $ref: ../../common/components/responses/responses.yaml#/InternalServerError
     requestBody:
       required: true
       content:
@@ -60,6 +62,8 @@ patientMeasurements:
         $ref: ../../common/components/responses/responses.yaml#/Forbidden
       "404":
         $ref: ../../common/components/responses/responses.yaml#/PatientNotFound
+      "500":
+        $ref: ../../common/components/responses/responses.yaml#/InternalServerError
     parameters:
       - $ref: ../../common/components/parameters/parameters.yaml#/patientId
       - $ref: ../../common/components/parameters/parameters.yaml#/startDate

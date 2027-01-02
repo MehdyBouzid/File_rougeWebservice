@@ -1,0 +1,1428 @@
+openapi: 3.1.0
+info:
+  title: API Veillo
+  version: 2.0.0
+  description: |
+    Contrat de travail fondé sur docs/design.md, docs/api.md et docs/api-review.md.
+    Seuls les champs et contraintes documentés sont imposés ; les formats JSON non définis restent ouverts (voir x-pending-decisions).
+    Les exemples d’erreur sont fictifs.
+    Prism ne vérifie ni les autorisations, ni les signatures JWT, ni les scopes, ni les transactions, ni la détection des doublons.
+    En V2, les routes et URI de ressources utilisent le préfixe /v2 et If-Match est obligatoire sur le PATCH d’un seuil. Les routes V1 sans préfixe restent inchangées.
+  contact:
+    name: Équipe Veillo
+servers:
+  - url: http://localhost:3000
+    description: Backend local ; disponibilité des routes selon leur état de raccordement
+  - url: http://127.0.0.1:4010
+    description: Mock Prism du contrat, sans logique métier
+security:
+  - bearerAuth: []
+tags:
+  - name: Mesures
+    description: Ingestion et consultation des mesures fictives.
+  - name: Patients
+    description: Patients suivis par le soignant connecté.
+  - name: Alertes
+    description: Consultation et traitement des alertes.
+  - name: Consentements
+    description: Consentements du patient connecté.
+  - name: Seuils
+    description: Configuration des seuils des patients.
+paths:
+  /v2/measurements:
+    post:
+      tags:
+        - Mesures
+      operationId: ingestMeasurements
+      summary: Enregistrer les mesures envoyées par les montres connectées pour assurer le suivi des patients.
+      description: |
+        Le simulateur transmet un lot pour le patient indiqué par patientId. Scope montre requis (403 sinon).
+        La montre est rattachée à un seul patient : si patientId désigne un patient inexistant ou un autre patient, la réponse est 404 (BOLA en écriture). patientId seul n’autorise pas l’envoi.
+        La collecte n’exige aucun consentement, qui porte sur l’accès du soignant aux données.
+        L’enregistrement est atomique : un relevé invalide entraîne le rejet complet du lot.
+        Tout batchId déjà reçu entraîne 409, contenu identique ou différent.
+        L’évaluation des seuils suit l’enregistrement ; l’ordre technique et ses garanties restent à valider.
+      x-caller: simulateur
+      security:
+        - bearerAuth:
+            - montre
+      responses:
+        '201':
+          $ref: '#/components/responses/ingestMeasurements201'
+        '400':
+          $ref: '#/components/responses/ingestMeasurements400'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/PatientNotFound'
+        '409':
+          $ref: '#/components/responses/ingestMeasurements409'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MeasurementBatch'
+            examples:
+              exemple:
+                $ref: '#/components/examples/ingestMeasurementsRequest'
+  /v2/patients/{patientId}/measurements:
+    get:
+      tags:
+        - Mesures
+      operationId: listPatientMeasurements
+      summary: Récupérer les mesures d’un patient sur une période donnée pour suivre leur évolution.
+      description: Scope soignant requis (403 sinon). Le patient doit exister, être suivi par le soignant et avoir donné un consentement valide ; sinon 404, sans distinguer les cas (BOLA).
+      x-caller: soignant
+      security:
+        - bearerAuth:
+            - soignant
+      responses:
+        '200':
+          $ref: '#/components/responses/listPatientMeasurements200'
+        '400':
+          $ref: '#/components/responses/listPatientMeasurements400'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/PatientNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+      parameters:
+        - $ref: '#/components/parameters/patientId'
+        - $ref: '#/components/parameters/startDate'
+        - $ref: '#/components/parameters/endDate'
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/size'
+  /v2/patients:
+    get:
+      tags:
+        - Patients
+      operationId: listPatients
+      summary: Afficher les patients suivis par le soignant connecté.
+      description: Scope soignant requis (403 sinon). La collection ne contient que les patients accessibles au soignant connecté ; un patient non suivi n’apparaît jamais. Un consentement actif du patient envers ce soignant est requis ; les patients sans consentement actif sont exclus avant pagination et comptage.
+      x-caller: soignant
+      security:
+        - bearerAuth:
+            - soignant
+      responses:
+        '200':
+          $ref: '#/components/responses/listPatients200'
+        '400':
+          $ref: '#/components/responses/listPatients400'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/size'
+  /v2/patients/{patientId}:
+    get:
+      tags:
+        - Patients
+      operationId: getPatient
+      summary: Consulter les informations d’un patient suivi.
+      description: Scope soignant requis (403 sinon). Le patient doit exister et être suivi par le soignant ; sinon 404, sans distinguer les deux cas (BOLA). Un consentement actif du patient envers ce soignant est requis ; son absence, son expiration ou son retrait renvoie aussi 404.
+      x-caller: soignant
+      security:
+        - bearerAuth:
+            - soignant
+      responses:
+        '200':
+          $ref: '#/components/responses/getPatient200'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/PatientNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+      parameters:
+        - $ref: '#/components/parameters/patientId'
+  /v2/alerts:
+    get:
+      tags:
+        - Alertes
+      operationId: listAlerts
+      summary: Afficher les alertes des patients suivis, qu’elles soient actives ou déjà traitées.
+      description: |
+        Scope soignant requis (403 sinon).
+        La collection ne contient que les alertes accessibles au soignant connecté, quels que soient les filtres, car un filtre patientId sur un patient inexistant ou non accessible donne une liste vide en 200, jamais 403 ni 404.
+        Le suivi du patient et un consentement actif sont requis ; les alertes qui ne remplissent pas ces conditions sont exclues.
+      x-caller: soignant
+      security:
+        - bearerAuth:
+            - soignant
+      responses:
+        '200':
+          $ref: '#/components/responses/listAlerts200'
+        '400':
+          $ref: '#/components/responses/listAlerts400'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+      parameters:
+        - $ref: '#/components/parameters/patientFilter'
+        - $ref: '#/components/parameters/status'
+        - $ref: '#/components/parameters/startDate'
+        - $ref: '#/components/parameters/endDate'
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/size'
+  /v2/alerts/{alertId}:
+    get:
+      tags:
+        - Alertes
+      operationId: getAlert
+      summary: Consulter les détails d’une alerte pour identifier le patient concerné et la mesure qui l’a déclenchée.
+      description: Scope soignant requis (403 sinon). L’alerte doit exister, concerner un patient suivi par le soignant et être couverte par un consentement valide ; sinon 404, sans distinguer les cas (BOLA).
+      x-caller: soignant
+      security:
+        - bearerAuth:
+            - soignant
+      responses:
+        '200':
+          $ref: '#/components/responses/getAlert200'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/AlertNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+      parameters:
+        - $ref: '#/components/parameters/alertId'
+    patch:
+      tags:
+        - Alertes
+      operationId: acknowledgeAlert
+      summary: Marquer une alerte comme traitée après sa prise en charge par le soignant.
+      description: |
+        Seule la transition ACTIVE vers TRAITEE est prévue, sans réactivation. Les alertes traitées sont conservées dans l’historique.
+        Scope soignant requis (403 sinon).
+        L’alerte doit exister, concerner un patient suivi et être couverte par un consentement actif ; sinon 404 (BOLA, en écriture comme en lecture).
+      x-caller: soignant
+      security:
+        - bearerAuth:
+            - soignant
+      x-pending-decision: Préciser la frontière entre statut invalide (400) et transition interdite (409).
+      responses:
+        '200':
+          $ref: '#/components/responses/acknowledgeAlert200'
+        '400':
+          $ref: '#/components/responses/acknowledgeAlert400'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/AlertNotFound'
+        '409':
+          $ref: '#/components/responses/acknowledgeAlert409'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+      parameters:
+        - $ref: '#/components/parameters/alertId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlertUpdate'
+            examples:
+              fictif:
+                $ref: '#/components/examples/acknowledgeAlertRequestFictif'
+  /v2/patients/me/consents:
+    get:
+      tags:
+        - Consentements
+      operationId: listMyConsents
+      summary: Consulter les consentements donnés par le patient connecté.
+      description: Scope patient requis (403 sinon). Les consentements sont ceux du patient identifié par son authentification ; la collection ne contient jamais ceux d’un autre patient.
+      x-caller: patient
+      security:
+        - bearerAuth:
+            - patient
+      responses:
+        '200':
+          $ref: '#/components/responses/listMyConsents200'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /v2/patients/me/consents/{consentId}:
+    delete:
+      tags:
+        - Consentements
+      operationId: withdrawConsent
+      summary: Retirer un consentement précédemment donné pour mettre fin aux accès concernés.
+      description: |
+        Le retrait conserve le consentement, sa trace et l’historique des données ; il empêche les accès futurs concernés.
+        Scope patient requis (403 sinon). Un consentement inexistant ou appartenant à un autre patient renvoie 404, sans distinguer les deux cas (BOLA).
+        La date courante UTC remplace une fin absente ou future. Une fin déjà passée est conservée lors d’un nouvel appel, qui renvoie aussi 204.
+      x-caller: patient
+      security:
+        - bearerAuth:
+            - patient
+      responses:
+        '204':
+          $ref: '#/components/responses/withdrawConsent204'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/withdrawConsent404'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+      parameters:
+        - $ref: '#/components/parameters/consentId'
+  /v2/patients/{patientId}/seuils:
+    get:
+      tags:
+        - Seuils
+      operationId: listPatientThresholds
+      summary: Consulter les seuils configurés pour surveiller les mesures d’un patient.
+      description: |
+        Scope soignant requis (403 sinon).
+        Le patient doit exister et être suivi par le soignant, avec un consentement ACTIF envers lui ; sinon 404 (BOLA).
+      x-caller: soignant
+      security:
+        - bearerAuth:
+            - soignant
+      responses:
+        '200':
+          $ref: '#/components/responses/listPatientThresholds200'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/PatientNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+      parameters:
+        - $ref: '#/components/parameters/patientId'
+    post:
+      tags:
+        - Seuils
+      operationId: createPatientThreshold
+      summary: Créer un seuil définissant les limites qui déclenchent des alertes pour les mesures d’un patient.
+      description: |
+        Un seul seuil actif est autorisé par patient et type de mesure ; le nouveau seuil est actif.
+        Le backend vérifie valeurMin <= valeurMax.
+        Scope soignant requis (403 sinon).
+        Le patient doit exister et être suivi par le soignant, avec un consentement ACTIF envers lui ; sinon 404 (BOLA, en écriture).
+      x-caller: soignant
+      security:
+        - bearerAuth:
+            - soignant
+      responses:
+        '201':
+          $ref: '#/components/responses/createPatientThreshold201'
+        '400':
+          $ref: '#/components/responses/createPatientThreshold400'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/PatientNotFound'
+        '409':
+          $ref: '#/components/responses/createPatientThreshold409'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+      parameters:
+        - $ref: '#/components/parameters/patientId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ThresholdCreate'
+            examples:
+              exemple:
+                $ref: '#/components/examples/createPatientThresholdRequest'
+  /v2/patients/{patientId}/seuils/{seuilId}:
+    get:
+      tags:
+        - Seuils
+      operationId: getPatientThreshold
+      summary: Consulter un seuil d’un patient et obtenir son ETag pour une modification conditionnelle.
+      description: |
+        Scope soignant requis (403 sinon).
+        Le patient doit exister et être suivi par le soignant, avec un consentement ACTIF envers lui, et le seuil doit lui appartenir ; sinon 404 (BOLA).
+        La réponse porte l’ETag à renvoyer dans If-Match pour le PATCH.
+        Si If-None-Match correspond à l’état courant, la réponse est 304 sans corps ; cette précondition n’est évaluée que si la requête aurait abouti en 200.
+      x-caller: soignant
+      security:
+        - bearerAuth:
+            - soignant
+      responses:
+        '200':
+          $ref: '#/components/responses/getPatientThreshold200'
+        '304':
+          $ref: '#/components/responses/NotModified'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/ThresholdNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+      parameters:
+        - $ref: '#/components/parameters/patientId'
+        - $ref: '#/components/parameters/seuilId'
+        - $ref: '#/components/parameters/ifNoneMatch'
+    patch:
+      tags:
+        - Seuils
+      operationId: updatePatientThreshold
+      summary: Adapter les valeurs d’un seuil ou l’activer ou le désactiver pour ajuster la surveillance du patient.
+      description: |
+        Un seul seuil actif est autorisé par patient et type de mesure. La désactivation conserve le seuil.
+        Le corps doit être non vide. Le backend vérifie valeurMin <= valeurMax sur l’état final, en combinant les modifications avec les valeurs conservées.
+        Scope soignant requis (403 sinon).
+        Le patient doit exister et être suivi par le soignant, avec un consentement ACTIF envers lui, et le seuil doit lui appartenir, y compris pour un seuil d’un autre patient ; sinon 404 (BOLA, en écriture). Le consentement est contrôlé dans la même transaction que la modification.
+        En V2, If-Match est obligatoire : une valeur ne correspondant plus à l’état courant donne 412, et une absence peut encore donner 428.
+        Ordre des contrôles : 401, 403, 404, 428, 412 (RFC 9110, les préconditions précèdent le traitement du contenu), puis 400 et 409.
+        Le Service vérifie l’ETag sur la ligne verrouillée et écrit dans la même transaction.
+      x-caller: soignant
+      security:
+        - bearerAuth:
+            - soignant
+      responses:
+        '200':
+          $ref: '#/components/responses/updatePatientThreshold200'
+        '400':
+          $ref: '#/components/responses/updatePatientThreshold400'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/updatePatientThreshold404'
+        '409':
+          $ref: '#/components/responses/updatePatientThreshold409'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+      parameters:
+        - $ref: '#/components/parameters/patientId'
+        - $ref: '#/components/parameters/seuilId'
+        - $ref: '#/components/parameters/ifMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ThresholdPatch'
+            examples:
+              exemple:
+                $ref: '#/components/examples/updatePatientThresholdRequest'
+components:
+  responses:
+    Unauthorized:
+      description: |
+        Authentification absente ou invalide : aucun appelant authentifié ne peut être établi.
+        Couvre l’en-tête Bearer absent et le jeton malformé, non signé, signé par une autre clé, expiré ou destiné à un autre émetteur ou à une autre audience.
+        Couvre aussi un jeton sans claim obligatoire (iss, aud, exp, sub non vide) ou dont le claim scope est absent, vide, multiple ou inconnu.
+        Un jeton valide dont le sub n’est associé à aucune identité donne aussi 401, même si son scope est insuffisant.
+        Toute exception de vérification du jeton (y compris l’échec de récupération du JWKS) donne 401 ; une erreur interne hors vérification du jeton donne 500 (voir InternalServerError).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            erreur:
+              $ref: '#/components/examples/Unauthorized'
+      headers:
+        WWW-Authenticate:
+          description: Challenge Bearer (RFC 6750). Sans jeton, aucun code d’erreur ; jeton présenté mais refusé, error="invalid_token", quelle qu’en soit la cause. Aucune autre information n’est ajoutée.
+          required: true
+          schema:
+            type: string
+            enum:
+              - Bearer
+              - Bearer error="invalid_token"
+          examples:
+            jetonAbsent:
+              value: Bearer
+            jetonInvalide:
+              value: Bearer error="invalid_token"
+    Forbidden:
+      description: |
+        Jeton bien formé (un seul scope connu) dont l’appelant est associé en base mais dont le scope ne permet pas l’opération (BFLA) : par exemple un jeton de montre ou de patient sur une opération réservée aux soignants, ou un type d’identité incompatible avec le scope exigé.
+        Ce code ne traduit jamais l’appartenance d’un objet : un objet hors du périmètre de l’appelant renvoie 404.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            erreur:
+              $ref: '#/components/examples/Forbidden'
+      headers:
+        WWW-Authenticate:
+          description: Challenge Bearer (RFC 6750) signalant des droits insuffisants, sans préciser lesquels.
+          required: true
+          schema:
+            type: string
+            enum:
+              - Bearer error="insufficient_scope"
+          example: Bearer error="insufficient_scope"
+    PatientNotFound:
+      description: |
+        Patient inexistant ou hors du périmètre de l’appelant (BOLA) : patient non suivi par le soignant, consentement valide absent ou retiré, ou, à l’ingestion, patient différent de celui rattaché à la montre.
+        Les cas ne sont pas distinguables dans la réponse.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            erreur:
+              $ref: '#/components/examples/NotFound'
+    AlertNotFound:
+      description: |
+        Alerte inexistante ou hors du périmètre de l’appelant (BOLA) : patient non suivi par le soignant, consentement valide absent ou retiré.
+        Les cas ne sont pas distinguables dans la réponse.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            erreur:
+              $ref: '#/components/examples/NotFound'
+    InternalServerError:
+      description: |
+        Erreur interne hors vérification du jeton : par exemple panne de la base de données pendant la résolution de l’identité, route protégée sans scope déclaré ou identité enregistrée incohérente.
+        Le corps est générique et n’expose aucun détail interne. La réponse ne porte pas d’en-tête WWW-Authenticate : aucun défaut d’authentification n’est en cause.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            erreur:
+              $ref: '#/components/examples/InternalServerError'
+    ingestMeasurements201:
+      description: Le lot a été validé et enregistré avec toutes ses mesures dans une transaction.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BatchReceipt'
+      headers:
+        Location:
+          description: URI du lot créé. Convention non définie dans les documents ; aucune route de consultation des lots n’est ajoutée.
+          required: true
+          schema:
+            type: string
+            format: uri-reference
+          x-pending-decision: Définir l’URI canonique du lot créé pour renseigner Location.
+    ingestMeasurements400:
+      description: Les données du lot sont invalides ; un seul relevé invalide entraîne le rejet du lot entier.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            erreur:
+              $ref: '#/components/examples/BadRequest'
+    ingestMeasurements409:
+      description: Le `batchId` a déjà été utilisé, que le contenu soit identique ou différent ; aucune nouvelle mesure n’est enregistrée.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            erreur:
+              $ref: '#/components/examples/Conflict'
+    listPatientMeasurements200:
+      description: Les mesures du patient correspondant à la période et à la page demandées sont récupérées.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/MeasurementPage'
+    listPatientMeasurements400:
+      description: Les paramètres de période ou de pagination sont invalides, notamment si `size` n’est pas compris entre 1 et 100.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            erreur:
+              $ref: '#/components/examples/BadRequest'
+    listPatients200:
+      description: La liste paginée des patients suivis par le soignant connecté est récupérée.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/PatientPage'
+    listPatients400:
+      description: Les paramètres de pagination sont invalides ; size doit être compris entre 1 et 100.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            erreur:
+              $ref: '#/components/examples/BadRequest'
+    getPatient200:
+      description: Les informations du patient suivi sont récupérées.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Patient'
+    listAlerts200:
+      description: Les alertes des patients suivis ayant un consentement actif sont récupérées selon les filtres et la pagination demandés. Chaque élément de items est décrit par AlertSummary.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AlertPage'
+    listAlerts400:
+      description: Les filtres ou les paramètres de pagination sont invalides ; size doit être compris entre 1 et 100.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            erreur:
+              $ref: '#/components/examples/BadRequest'
+    getAlert200:
+      description: Les détails de l’alerte demandée sont récupérés.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AlertDetail'
+          examples:
+            exemple:
+              $ref: '#/components/examples/getAlert200'
+    acknowledgeAlert200:
+      description: L’alerte a été marquée `TRAITEE`.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AlertDetail'
+          examples:
+            exemple:
+              $ref: '#/components/examples/acknowledgeAlert200'
+    acknowledgeAlert400:
+      description: Le statut transmis est invalide ; la valeur de mise à jour prévue est `TRAITEE`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            erreur:
+              $ref: '#/components/examples/BadRequest'
+    acknowledgeAlert409:
+      description: L’alerte est déjà traitée ou la transition de statut demandée est interdite.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            erreur:
+              $ref: '#/components/examples/Conflict'
+    listMyConsents200:
+      description: Les consentements du patient identifié par son authentification sont récupérés.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ConsentList'
+    withdrawConsent204:
+      description: Le retrait du consentement appartenant au patient connecté est enregistré ; la réponse ne contient pas de corps.
+    withdrawConsent404:
+      description: Consentement inexistant ou appartenant à un autre patient (BOLA). Les deux cas ne sont pas distinguables dans la réponse.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            erreur:
+              $ref: '#/components/examples/NotFound'
+    listPatientThresholds200:
+      description: Les seuils configurés pour le patient sont récupérés.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ThresholdList'
+    createPatientThreshold201:
+      description: Le nouveau seuil du patient a été enregistré.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Threshold'
+          examples:
+            exemple:
+              $ref: '#/components/examples/createPatientThreshold201'
+      headers:
+        ETag:
+          $ref: '#/components/headers/ETag'
+        Location:
+          description: URI identifiant la ressource créée. Elle désigne le GET individuel du seuil V2.
+          required: true
+          schema:
+            type: string
+            format: uri-reference
+          example: /v2/patients/patient-001/seuils/seuil-001
+    createPatientThreshold400:
+      description: Propriété obligatoire absente, type invalide, valeur nulle, propriété inconnue ou valeurMin supérieure à valeurMax.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            erreur:
+              $ref: '#/components/examples/BadRequest'
+    createPatientThreshold409:
+      description: Un seuil actif du même type existe déjà pour ce patient ; la création est refusée.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            erreur:
+              $ref: '#/components/examples/Conflict'
+    getPatientThreshold200:
+      description: Le seuil demandé est récupéré, avec son ETag.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Threshold'
+          examples:
+            exemple:
+              $ref: '#/components/examples/createPatientThreshold201'
+      headers:
+        ETag:
+          $ref: '#/components/headers/ETag'
+    NotModified:
+      description: Le seuil n’a pas changé depuis l’ETag fourni dans If-None-Match ; aucun corps n’est renvoyé. L’ETag est répété dans la réponse.
+      headers:
+        ETag:
+          $ref: '#/components/headers/ETag'
+    ThresholdNotFound:
+      description: |
+        Patient ou seuil inexistant, ou hors du périmètre de l’appelant (BOLA) : patient non suivi par le soignant, seuil d’un autre patient que celui du chemin, ou consentement valide absent ou retiré.
+        Les cas ne sont pas distinguables dans la réponse.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            erreur:
+              $ref: '#/components/examples/NotFound'
+    updatePatientThreshold200:
+      description: Les valeurs ou l’état du seuil ont été modifiés ; la réponse porte le nouvel ETag.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Threshold'
+          examples:
+            exemple:
+              $ref: '#/components/examples/updatePatientThreshold200'
+      headers:
+        ETag:
+          $ref: '#/components/headers/ETag'
+    updatePatientThreshold400:
+      description: Corps vide, valeur nulle, type invalide, propriété inconnue ou bornes finales ne respectant pas valeurMin <= valeurMax.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            erreur:
+              $ref: '#/components/examples/BadRequest'
+    updatePatientThreshold404:
+      description: |
+        Patient ou seuil inexistant, ou hors du périmètre de l’appelant (BOLA) : patient non suivi, seuil d’un autre patient, ou consentement ACTIF absent, expiré ou retiré.
+        Les cas ne sont pas distinguables dans la réponse.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            erreur:
+              $ref: '#/components/examples/NotFound'
+    updatePatientThreshold409:
+      description: L’activation entrerait en conflit avec un autre seuil actif du même type pour ce patient.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            erreur:
+              $ref: '#/components/examples/Conflict'
+    PreconditionFailed:
+      description: If-Match ne correspond pas à l’ETag courant du seuil, car il a été modifié depuis sa lecture. Le client relit le seuil (GET) avant de réessayer. Évaluée après 401, 403, 404 et 428.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            erreur:
+              $ref: '#/components/examples/PreconditionFailed'
+    PreconditionRequired:
+      description: L’en-tête If-Match est absent alors que la modification du seuil l’exige. Évaluée après 401, 403 et 404, avant 412.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            erreur:
+              $ref: '#/components/examples/PreconditionRequired'
+  headers:
+    ETag:
+      description: Validateur fort SHA-256 de la représentation JSON complète du seuil. Valeur opaque entre guillemets, à renvoyer telle quelle dans If-Match ou If-None-Match ; le client ne doit pas l’interpréter.
+      required: true
+      schema:
+        type: string
+      example: '"6498ba75f75d90c189ed5a2bd563d4e58aa21e98d3773ce4e74a5b0f1ac18fd1"'
+  examples:
+    BadRequest:
+      summary: Réponse d’erreur illustrative
+      value:
+        type: about:blank
+        title: Données invalides
+        status: 400
+        detail: Données invalides. Exemple fictif sans donnée de santé.
+    Unauthorized:
+      summary: Réponse d’erreur illustrative
+      value:
+        type: about:blank
+        title: Authentification invalide
+        status: 401
+        detail: Authentification invalide. Exemple fictif sans donnée de santé.
+    Forbidden:
+      summary: Réponse d’erreur illustrative
+      value:
+        type: about:blank
+        title: Accès refusé
+        status: 403
+        detail: Accès refusé. Exemple fictif sans donnée de santé.
+    NotFound:
+      summary: Réponse d’erreur illustrative
+      value:
+        type: about:blank
+        title: Ressource introuvable
+        status: 404
+        detail: Ressource introuvable. Exemple fictif sans donnée de santé.
+    Conflict:
+      summary: Réponse d’erreur illustrative
+      value:
+        type: about:blank
+        title: Conflit métier
+        status: 409
+        detail: Conflit métier. Exemple fictif sans donnée de santé.
+    InternalServerError:
+      summary: Réponse d’erreur illustrative
+      value:
+        type: https://veillo.local/errors/internal-error
+        title: Erreur interne du serveur
+        status: 500
+        detail: Une erreur interne est survenue.
+    ingestMeasurementsRequest:
+      value:
+        patientId: 22222222-2222-4222-8222-222222222222
+        batchId: lot-001
+        measurements:
+          - horodatage: '2026-11-19T10:00:00Z'
+            frequenceCardiaque: 75
+            spo2: 98
+            pas: 120
+    getAlert200:
+      value:
+        alertId: alerte-001
+        patientId: patient-001
+        typeMesure: FREQUENCE_CARDIAQUE
+        valeurMesuree: 125
+        valeurSeuil: 110
+        statut: ACTIVE
+        horodatage: '2026-11-20T10:00:00Z'
+    acknowledgeAlertRequestFictif:
+      summary: Acquitter une alerte
+      value:
+        statut: TRAITEE
+    acknowledgeAlert200:
+      value:
+        alertId: alerte-001
+        patientId: patient-001
+        typeMesure: FREQUENCE_CARDIAQUE
+        valeurMesuree: 125
+        valeurSeuil: 110
+        statut: TRAITEE
+        horodatage: '2026-11-20T10:00:00Z'
+    createPatientThresholdRequest:
+      value:
+        typeMesure: FREQUENCE_CARDIAQUE
+        valeurMin: 60
+        valeurMax: 100
+    createPatientThreshold201:
+      value:
+        seuilId: seuil-001
+        patientId: patient-001
+        typeMesure: FREQUENCE_CARDIAQUE
+        valeurMin: 60
+        valeurMax: 100
+        actif: true
+    updatePatientThresholdRequest:
+      value:
+        valeurMin: 55
+        valeurMax: 110
+        actif: true
+    updatePatientThreshold200:
+      value:
+        seuilId: seuil-001
+        patientId: patient-001
+        typeMesure: FREQUENCE_CARDIAQUE
+        valeurMin: 55
+        valeurMax: 110
+        actif: true
+    PreconditionFailed:
+      summary: Réponse d’erreur illustrative
+      value:
+        type: about:blank
+        title: Précondition non satisfaite
+        status: 412
+        detail: Le seuil a été modifié depuis sa lecture. Exemple fictif sans donnée de santé.
+    PreconditionRequired:
+      summary: Réponse d’erreur illustrative
+      value:
+        type: about:blank
+        title: Précondition requise
+        status: 428
+        detail: L’en-tête If-Match est obligatoire. Exemple fictif sans donnée de santé.
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        Resource Server : toutes les routes du contrat exigent un JWT ; l’API n’en émet aucun. La seule route publique est la sonde d’exploitation GET /health/live, hors contrat, sans donnée métier.
+        Signature RS256 imposée côté serveur et vérifiée via JWKS ; claims iss, aud (cette API), exp et sub exigés présents, sub non vide.
+        Le claim scope est une chaîne égale à montre, patient ou soignant ; absent, vide, multiple ou inconnu, il rend le jeton invalide (401).
+        L’identité métier est résolue en base à chaque requête à partir de sub.
+        Ordre des contrôles : jeton, association du sub, scope et type (403), puis objet et consentement (404).
+        Le scope autorise une opération, pas l’accès à un objet : les contrôles d’objet et de consentement suivent.
+        Refus : 401 (authentification, y compris sub sans association), 403 (jeton bien formé dont le scope ou le type d’identité ne permet pas l’opération), 404 (objet inexistant ou hors périmètre).
+        Les erreurs ne révèlent ni la cause du refus, ni le sub, ni l’existence d’une identité ou d’un objet.
+        Fournisseur et flux OAuth à valider.
+  parameters:
+    patientId:
+      name: patientId
+      in: path
+      required: true
+      description: Identifiant de la ressource demandée.
+      schema:
+        $ref: '#/components/schemas/Identifier'
+      example: '42'
+    alertId:
+      name: alertId
+      in: path
+      required: true
+      description: Identifiant de la ressource demandée.
+      schema:
+        $ref: '#/components/schemas/Identifier'
+      example: '12'
+    seuilId:
+      name: seuilId
+      in: path
+      required: true
+      description: Identifiant de la ressource demandée.
+      schema:
+        $ref: '#/components/schemas/Identifier'
+      example: '7'
+    consentId:
+      name: consentId
+      in: path
+      required: true
+      description: Identifiant de la ressource demandée.
+      schema:
+        $ref: '#/components/schemas/Identifier'
+      example: '3'
+    ifMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: ETag fort du seuil lu précédemment. Obligatoire en V2 ; un tag faible, périmé ou mal formé donne 412. Une liste de tags forts ou * est acceptée. Le backend peut répondre 428 si l’en-tête manque.
+      schema:
+        type: string
+      example: '"6498ba75f75d90c189ed5a2bd563d4e58aa21e98d3773ce4e74a5b0f1ac18fd1"'
+    ifNoneMatch:
+      name: If-None-Match
+      in: header
+      required: false
+      description: ETag déjà détenu par le client. Un tag correspondant, même faible, une liste correspondante ou * donne 304 sans corps (comparaison faible, RFC 9110). Un tag mal formé ne correspond pas.
+      schema:
+        type: string
+      example: '"6498ba75f75d90c189ed5a2bd563d4e58aa21e98d3773ce4e74a5b0f1ac18fd1"'
+    startDate:
+      name: startDate
+      in: query
+      required: false
+      description: Début de période ; format, bornes et période par défaut à valider.
+      schema:
+        type: string
+        description: Horodatage ; format et fuseau définitifs à valider. Les exemples utilisent ISO 8601 UTC.
+      example: '2026-10-01T00:00:00Z'
+    endDate:
+      name: endDate
+      in: query
+      required: false
+      description: Fin de période ; format, bornes et période par défaut à valider.
+      schema:
+        type: string
+        description: Horodatage ; format et fuseau définitifs à valider. Les exemples utilisent ISO 8601 UTC.
+      example: '2026-10-31T00:00:00Z'
+    page:
+      name: page
+      in: query
+      description: Numéro de page à partir de zéro ; les valeurs inférieures à 0 ou supérieures à 90071992547409 sont refusées.
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 90071992547409
+        default: 0
+    size:
+      name: size
+      in: query
+      description: Nombre de résultats par page ; les valeurs inférieures à 1 ou supérieures à 100 sont refusées.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+    patientFilter:
+      name: patientId
+      in: query
+      description: Filtre facultatif sur un patient suivi.
+      schema:
+        $ref: '#/components/schemas/Identifier'
+      example: '42'
+    status:
+      name: status
+      in: query
+      description: Statut d’alerte ; nom de filtre repris de api.md, distinct du champ statut dans le corps PATCH.
+      schema:
+        $ref: '#/components/schemas/AlertStatus'
+  schemas:
+    Identifier:
+      description: Identifiant métier ; type, format et bornes restent à définir. Les exemples de paramètres ne fixent pas le type définitif.
+    Measurement:
+      type: object
+      additionalProperties: false
+      properties:
+        horodatage:
+          type: string
+          format: date-time
+          minLength: 1
+          description: Date et heure du relevé, avec un fuseau horaire.
+        frequenceCardiaque:
+          type: integer
+          minimum: 0
+          maximum: 32767
+          description: Fréquence cardiaque relevée.
+        spo2:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: Saturation en oxygène relevée.
+        pas:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+          description: Nombre de pas depuis le relevé précédent, et non un compteur cumulé.
+      required:
+        - horodatage
+        - frequenceCardiaque
+        - spo2
+        - pas
+      description: Relevé fictif associé au patient du lot. Les quatre propriétés sont obligatoires et non nullables ; les propriétés inconnues sont refusées. Zéro est accepté pour les trois mesures. Les maxima 32767 et 2147483647 correspondent aux capacités de stockage PostgreSQL, sans règle médicale supplémentaire.
+    MeasurementBatch:
+      type: object
+      additionalProperties: false
+      properties:
+        patientId:
+          type: string
+          minLength: 1
+        batchId:
+          type: string
+          minLength: 1
+          maxLength: 255
+        measurements:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Measurement'
+      required:
+        - patientId
+        - batchId
+        - measurements
+      description: Lot de mesures fictives associé à un patient. Enregistrement atomique ; tout batchId déjà reçu est refusé, contenu identique ou différent.
+    Patient:
+      type: object
+      additionalProperties: false
+      properties:
+        patientId:
+          type: string
+          format: uuid
+        nom:
+          type:
+            - string
+            - 'null'
+          maxLength: 100
+        prenom:
+          type:
+            - string
+            - 'null'
+          maxLength: 100
+        dateNaissance:
+          type:
+            - string
+            - 'null'
+          format: date
+      required:
+        - patientId
+        - nom
+        - prenom
+        - dateNaissance
+      description: Représentation commune aux éléments de la liste et au détail. Seuls ces quatre champs sont exposés ; aucune relation de l’Entity n’est retournée. Les quatre propriétés sont obligatoires ; nom, prenom et dateNaissance acceptent null.
+    MeasurementType:
+      type: string
+      enum:
+        - FREQUENCE_CARDIAQUE
+        - SPO2
+        - PAS
+      description: Type commun aux seuils et aux alertes. Correspond respectivement aux champs frequenceCardiaque, spo2 et pas des relevés ; pas compte les pas depuis le relevé précédent.
+    Threshold:
+      type: object
+      properties:
+        seuilId:
+          $ref: '#/components/schemas/Identifier'
+        patientId:
+          $ref: '#/components/schemas/Identifier'
+        typeMesure:
+          $ref: '#/components/schemas/MeasurementType'
+        valeurMin:
+          type: number
+        valeurMax:
+          type: number
+        actif:
+          type: boolean
+          description: Le backend active automatiquement le seuil à sa création.
+      required:
+        - seuilId
+        - patientId
+        - typeMesure
+        - valeurMin
+        - valeurMax
+        - actif
+      description: Seuil du patient. Le backend garantit valeurMin <= valeurMax et un seul seuil actif par patient et type de mesure. Les types et formats des identifiants restent ouverts.
+    ThresholdCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        typeMesure:
+          $ref: '#/components/schemas/MeasurementType'
+        valeurMin:
+          type: number
+        valeurMax:
+          type: number
+      required:
+        - typeMesure
+        - valeurMin
+        - valeurMax
+      description: Les trois propriétés sont obligatoires et non nulles ; les propriétés inconnues sont refusées. Le patient vient du chemin et actif est fixé à true par le backend. Le backend vérifie valeurMin <= valeurMax, égalité autorisée ; cette comparaison entre propriétés n’est pas exprimable par les contraintes JSON Schema standard utilisées ici.
+    ThresholdPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        valeurMin:
+          type: number
+        valeurMax:
+          type: number
+        actif:
+          type: boolean
+      description: Au moins une propriété est requise ; chacune est facultative individuellement. Corps vide, valeurs nulles et propriétés inconnues sont refusés. Le type de mesure et le patient ne sont pas modifiables. Après fusion avec les valeurs conservées, le backend vérifie valeurMin <= valeurMax ; cette comparaison n’est pas validée par le schéma.
+    AlertStatus:
+      type: string
+      enum:
+        - ACTIVE
+        - TRAITEE
+    AlertSummary:
+      type: object
+      properties:
+        alertId:
+          $ref: '#/components/schemas/Identifier'
+        patientId:
+          $ref: '#/components/schemas/Identifier'
+        nomPatient:
+          type: string
+        prenomPatient:
+          type: string
+        typeMesure:
+          $ref: '#/components/schemas/MeasurementType'
+        horodatage:
+          type: string
+          format: date-time
+          description: Horodatage de l’alerte ; l’interprétation comme date de création est proposée, à confirmer.
+        statut:
+          $ref: '#/components/schemas/AlertStatus'
+      required:
+        - alertId
+        - patientId
+        - nomPatient
+        - prenomPatient
+        - typeMesure
+        - horodatage
+        - statut
+      description: Élément synthétique de GET /alerts, sans les valeurs mesurée et du seuil. Ces éléments composent le tableau items de AlertPage.
+    AlertDetail:
+      type: object
+      properties:
+        alertId:
+          $ref: '#/components/schemas/Identifier'
+        patientId:
+          $ref: '#/components/schemas/Identifier'
+        typeMesure:
+          $ref: '#/components/schemas/MeasurementType'
+        valeurMesuree:
+          type: number
+          description: Valeur de la mesure ayant déclenché l’alerte.
+        valeurSeuil:
+          type: number
+          description: Valeur du seuil déclenché ; la borne minimale ou maximale réellement franchie est proposée, à confirmer.
+        statut:
+          $ref: '#/components/schemas/AlertStatus'
+        horodatage:
+          type: string
+          format: date-time
+          description: Horodatage de l’alerte ; l’interprétation comme date de création est proposée, à confirmer.
+      required:
+        - alertId
+        - patientId
+        - typeMesure
+        - valeurMesuree
+        - valeurSeuil
+        - statut
+        - horodatage
+      description: Détail retourné par GET /alerts/{alertId} et après acquittement par PATCH. Aucun identifiant de mesure ou de seuil n’est exposé. Les unités et bornes numériques restent ouvertes, ainsi que les interprétations proposées de valeurSeuil et horodatage.
+    AlertUpdate:
+      type: object
+      properties:
+        statut:
+          type: string
+          enum:
+            - TRAITEE
+      required:
+        - statut
+      description: Seule la transition ACTIVE vers TRAITEE est prévue. Pas de réactivation.
+    PaginationLinks:
+      type: object
+      properties:
+        self:
+          type: string
+          format: uri-reference
+        next:
+          type:
+            - string
+            - 'null'
+          format: uri-reference
+        prev:
+          type:
+            - string
+            - 'null'
+          format: uri-reference
+      required:
+        - self
+        - next
+        - prev
+      description: URL relatives conservant les filtres actifs. next et prev valent null lorsqu’aucune page correspondante n’existe ; au-delà de la dernière page, prev désigne la dernière page existante.
+    Pagination:
+      type: object
+      properties:
+        page:
+          type: integer
+          minimum: 0
+          description: Numéro de la page demandée, à partir de zéro.
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: Taille de page demandée.
+        totalItems:
+          type: integer
+          minimum: 0
+          description: Nombre d’éléments accessibles correspondant aux filtres.
+        totalPages:
+          type: integer
+          minimum: 0
+          description: Nombre de pages ; 0 si aucun élément ne correspond.
+        links:
+          $ref: '#/components/schemas/PaginationLinks'
+      required:
+        - page
+        - size
+        - totalItems
+        - totalPages
+        - links
+      description: Métadonnées communes aux collections paginées des patients, mesures et alertes. Chaque collection ajoute son tableau items. Le filtrage des données accessibles précède la pagination et le comptage.
+    Problem:
+      type: object
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 100
+          maximum: 599
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
+      required:
+        - type
+        - title
+        - status
+      description: Erreur application/problem+json. Aucun détail sensible dans les messages. Les exemples sont fictifs.
+    BatchReceipt:
+      description: 'Corps de confirmation de création du lot : contenu et structure JSON non définis.'
+    MeasurementPage:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Measurement'
+          required:
+            - items
+      description: Page des relevés du patient demandé, chacun suivant la représentation Measurement. Tri par horodatage décroissant, puis identifiant interne de la mesure croissant.
+    PatientPage:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Patient'
+          required:
+            - items
+      description: Page des patients accessibles au soignant, chacun suivant la représentation Patient. Tri par nom puis prenom croissants, valeurs nulles en dernier, puis patientId croissant.
+    AlertPage:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/AlertSummary'
+          required:
+            - items
+      description: Page des alertes accessibles, chacune suivant la représentation AlertSummary. Tri par horodatage décroissant, puis alertId croissant.
+    ConsentCaregiver:
+      type: object
+      additionalProperties: false
+      properties:
+        soignantId:
+          $ref: '#/components/schemas/Identifier'
+        nom:
+          type:
+            - string
+            - 'null'
+        prenom:
+          type:
+            - string
+            - 'null'
+      required:
+        - soignantId
+        - nom
+        - prenom
+      description: Identité minimale du soignant concerné, pour que le patient l’identifie avant un retrait. Ce n’est pas son profil complet ; ni e-mail, ni spécialité, ni autre relation.
+    Consent:
+      type: object
+      additionalProperties: false
+      properties:
+        consentId:
+          $ref: '#/components/schemas/Identifier'
+        soignant:
+          $ref: '#/components/schemas/ConsentCaregiver'
+        dateDebut:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: Début de validité en UTC ; null rend le consentement inactif.
+        dateFin:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: Fin de validité ou retrait en UTC ; null signifie sans expiration.
+        etat:
+          type: string
+          enum:
+            - ACTIF
+            - INACTIF
+          description: ACTIF si le début est renseigné et atteint, et la fin absente ou strictement future ; INACTIF sinon.
+      required:
+        - consentId
+        - soignant
+        - dateDebut
+        - dateFin
+        - etat
+      description: Consentement du patient connecté. Les cinq propriétés sont obligatoires.
+    ConsentList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Consent'
+      required:
+        - items
+      description: Consentements du patient connecté, sans pagination.
+    ThresholdList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Threshold'
+      required:
+        - items
+      description: Seuils actifs et inactifs du patient accessible, sans pagination.
+x-pending-decisions:
+  - 'Formats JSON et identifiants non encore définis dans les schémas : non contraints tant que non validés. Patient et la liste des Seuils ont leurs représentations validées.'
+  - Consentements — modalités de renouvellement après retrait. Les dates UTC ou null, les états ACTIF/INACTIF, leur calcul et le retrait répété en 204 sont validés.
+  - Unités des mesures, éventuelles validations métier supplémentaires, bornes de période et corps de réponses définitifs. Les entiers, bornes numériques, propriétés obligatoires et refus des propriétés inconnues des mesures sont validés.
+  - Sécurité — bearerAuth et RS256 sont retenus ; le fournisseur d’identité et le flux OAuth (authorizationCode avec PKCE, clientCredentials) restent à valider. Aucun schéma oauth2 n’est déclaré.
+  - Corps JSON de confirmation du lot et URI canonique dans Location ; pas de nouvelle route inventée.
+  - 'Propositions à confirmer pour les alertes : valeurSeuil est la borne minimale ou maximale réellement franchie ; horodatage est la date de création de l’alerte.'
+  - 'Acquittement individuel et minimum de destinataires des alertes. Leur éligibilité est validée : suivi du patient et consentement actif obligatoires.'
+  - Ordre et garanties entre persistance, évaluation des seuils et alertes ; intégration PostgreSQL.

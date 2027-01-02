@@ -23,7 +23,7 @@ Schemathesis peut explorer exemples, valeurs limites, données invalides et ench
 ## État actuel
 
 - Le contrat est dans [openapi/](..) ; utiliser le [bundle généré](../openapi.bundle.yaml), sans le modifier manuellement.
-- Les routes sont fermées en `401` tant que JWT n’est pas raccordé : voir l’[état du backend](../../backend/README.md#routes-et-traitements-présents).
+- Sans jeton valide, les routes répondent `401` : voir l’[état du backend](../../backend/README.md#routes-et-traitements-présents).
 - Les tests sont regroupés dans [backend/test/](../../backend/test). L’intégration Jest vérifie l’assemblage avec un double PostgreSQL ; les tests d’intégration métier restent à développer. `--passWithNoTests` est conservé : vérifier le nombre de tests, pas seulement le code de sortie.
 - Les résultats et limites Prism/Bruno sont dans [mock-prism.md](../../docs/mock-prism.md#résultats-et-preuves).
 
@@ -188,9 +188,18 @@ Le backend doit respecter les en-têtes, les préconditions et la distinction [4
 
 La CI doit rejouer les tests sur les contributions et signaler les régressions. Un échec Schemathesis renvoie un code non nul et fait échouer le job.
 
-Le job `contract` de [ci.yml](../../.github/workflows/ci.yml) démarre PostgreSQL, construit et démarre le backend, attend le endpoint de santé, puis exécute Schemathesis dans Docker.
+Le job `contract` de [ci.yml](../../.github/workflows/ci.yml) démarre PostgreSQL, construit le backend, applique les migrations et démarre l’API en `development`. Il lit les jetons affichés par l’émetteur de test, les masque, puis lance Schemathesis une fois par scope (`montre`, `patient`, `soignant`) avec `--checks all`.
 
-Il s’exécute sur les pushs, les pull requests et sur déclenchement manuel. Il cible tout le bundle V1 avec `--checks all`, sans passer le fichier TOML local. Les exclusions Prism ne sont pas reprises automatiquement sur le backend.
+**Essais locaux du 29/12/2026** (4.33.4) : `montre` et `patient` réussissent. `soignant` échoue, avec des cas qui varient d’un essai à l’autre :
+
+| Échec | Cause | Correction possible, à valider |
+|---|---|---|
+| `ST202` sur `startDate` et `endDate` | le contrat accepte toute chaîne, l’API exige RFC 3339 | `format: date-time` |
+| `ST202` sur `PATCH /alerts/{alertId}` | `AlertUpdate` accepte des propriétés que l’API refuse | `additionalProperties: false` |
+| `ST202` sur `patientId`, `ST103` (`405`) sur un chemin | `Identifier` sans type | `type: string`, `format: uuid` |
+| `ST202` quand `startDate` > `endDate` | règle entre deux champs, non exprimable dans OpenAPI | désactiver `positive_data_acceptance` pour les deux listes avec période |
+
+Aucune exclusion ni modification de contrat n’a été appliquée.
 
 Le workflow séparé [schemathesis.yml](../../.github/workflows/schemathesis.yml) reste désactivé.
 

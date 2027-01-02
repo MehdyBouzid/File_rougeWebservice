@@ -1,12 +1,10 @@
 import { Test } from '@nestjs/testing';
+import { AuthJwtGuard } from '../../../../../src/features/auth-jwt/guards/auth-jwt.guard';
 import type { Response } from 'express';
 import { createEtag } from '../../../../../src/common/cache/etag.util';
 import { MeasurementType } from '../../../../../src/common/types/measurement-type.enum';
 import { ThresholdsController } from '../../../../../src/features/thresholds/controllers/thresholds.controller';
-import {
-  type AuthenticatedThresholdRequest,
-  ThresholdsAccessGuard,
-} from '../../../../../src/features/thresholds/guards/thresholds-access.guard';
+import type { AuthenticatedCaregiverRequest } from '../../../../../src/features/auth-jwt/interfaces/authenticated-request.interface';
 import { ThresholdsService } from '../../../../../src/features/thresholds/services/thresholds.service';
 
 const CAREGIVER_ID = '11111111-1111-4111-8111-111111111111';
@@ -24,16 +22,16 @@ describe('ThresholdsController', () => {
   };
   const request = {
     user: { caregiverId: CAREGIVER_ID },
-  } as AuthenticatedThresholdRequest;
+  } as AuthenticatedCaregiverRequest;
   beforeEach(async () => {
     jest.resetAllMocks();
     const moduleRef = await Test.createTestingModule({
       controllers: [ThresholdsController],
-      providers: [
-        { provide: ThresholdsService, useValue: service },
-        ThresholdsAccessGuard,
-      ],
-    }).compile();
+      providers: [{ provide: ThresholdsService, useValue: service }],
+    })
+      .overrideGuard(AuthJwtGuard)
+      .useValue({ canActivate: jest.fn().mockReturnValue(true) })
+      .compile();
     controller = moduleRef.get(ThresholdsController);
   });
 
@@ -113,12 +111,10 @@ describe('ThresholdsController', () => {
       valeurMin: 0,
       valeurMax: 100,
     };
-    const threshold = {
-      seuilId: SEUIL_ID,
-      patientId: PATIENT_ID,
-      ...dto,
-      actif: true,
-    };
+    const threshold = Object.assign(
+      { seuilId: SEUIL_ID, patientId: PATIENT_ID, actif: true },
+      dto,
+    );
     service.createPatientThreshold.mockResolvedValue(threshold);
     const response = { setHeader: jest.fn() };
     await expect(

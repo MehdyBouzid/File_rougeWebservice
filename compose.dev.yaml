@@ -1,0 +1,53 @@
+# Développement uniquement, à combiner avec compose.yaml :
+#   docker compose -f compose.yaml -f compose.dev.yaml up --build -d
+#   docker compose -f compose.yaml -f compose.dev.yaml logs test-issuer
+# L'API ne signe aucun jeton : l'émetteur de test, séparé, signe et affiche les trois JWT.
+services:
+  # Applique les migrations et crée les identités de test, puis s'arrête.
+  dev-setup:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: build
+    user: node
+    command:
+      [sh, -c, "node scripts/migrations.mjs run && node scripts/seed-test-identities.mjs"]
+    environment:
+      NODE_ENV: development
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-veillo}
+      DB_USER: ${DB_USER:-veillo}
+      DB_PASSWORD: ${DB_PASSWORD:?Renseigner DB_PASSWORD dans le fichier .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - veillo
+
+  backend:
+    environment:
+      NODE_ENV: development
+      AUTH_JWT_JWKS_URL: http://127.0.0.1:4000/.well-known/jwks.json
+    depends_on:
+      dev-setup:
+        condition: service_completed_successfully
+
+  # Partage le réseau du backend : 127.0.0.1 désigne la même machine pour les deux, et le JWKS
+  # de test reste invisible du réseau Compose comme de l'hôte.
+  test-issuer:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: build
+    user: node
+    command: [node, scripts/test-issuer.mjs]
+    network_mode: service:backend
+    environment:
+      AUTH_JWT_ISSUER: ${AUTH_JWT_ISSUER:?}
+      AUTH_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:?}
+      AUTH_JWT_JWKS_URL: http://127.0.0.1:4000/.well-known/jwks.json
+    depends_on:
+      backend:
+        condition: service_started
+        restart: true

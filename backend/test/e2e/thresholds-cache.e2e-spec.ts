@@ -9,11 +9,9 @@ import type { App } from 'supertest/types';
 import { createEtag } from '../../src/common/cache/etag.util';
 import { MeasurementType } from '../../src/common/types/measurement-type.enum';
 import { ThresholdsController } from '../../src/features/thresholds/controllers/thresholds.controller';
-import {
-  type AuthenticatedThresholdRequest,
-  ThresholdsAccessGuard,
-} from '../../src/features/thresholds/guards/thresholds-access.guard';
+import type { AuthenticatedCaregiverRequest } from '../../src/features/auth-jwt/interfaces/authenticated-request.interface';
 import { ThresholdsService } from '../../src/features/thresholds/services/thresholds.service';
+import { AuthJwtGuard } from '../../src/features/auth-jwt/guards/auth-jwt.guard';
 import { configureHttp } from '../../src/main';
 
 const PATIENT_ID = '22222222-2222-4222-8222-222222222222';
@@ -32,7 +30,7 @@ class AuthorizedThresholdsGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const request = context
       .switchToHttp()
-      .getRequest<AuthenticatedThresholdRequest>();
+      .getRequest<AuthenticatedCaregiverRequest>();
     request.user = { caregiverId: '11111111-1111-4111-8111-111111111111' };
     return true;
   }
@@ -49,12 +47,9 @@ describe('Cache HTTP des seuils', () => {
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [ThresholdsController],
-      providers: [
-        { provide: ThresholdsService, useValue: service },
-        ThresholdsAccessGuard,
-      ],
+      providers: [{ provide: ThresholdsService, useValue: service }],
     })
-      .overrideGuard(ThresholdsAccessGuard)
+      .overrideGuard(AuthJwtGuard)
       .useClass(AuthorizedThresholdsGuard)
       .compile();
 
@@ -84,7 +79,7 @@ describe('Cache HTTP des seuils', () => {
   });
 
   it('renvoie un nouvel ETag après PATCH', async () => {
-    const updatedThreshold = { ...threshold, valeurMax: 101 };
+    const updatedThreshold = Object.assign({}, threshold, { valeurMax: 101 });
     service.updatePatientThreshold.mockResolvedValue(updatedThreshold);
     const updateResponse = await request(app.getHttpServer())
       .patch(ITEM_PATH)

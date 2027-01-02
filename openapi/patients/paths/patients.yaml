@@ -3,7 +3,7 @@ collection:
     tags:
       - Patients
     operationId: listPatients
-    deprecated: true
+    deprecated: false
     summary: Afficher les patients suivis par le soignant connecté.
     description: Scope soignant requis (403 sinon). La collection ne contient que les patients
       accessibles au soignant connecté ; un patient non suivi n’apparaît jamais. Un consentement actif
@@ -22,6 +22,8 @@ collection:
         $ref: ../../common/components/responses/responses.yaml#/Unauthorized
       "403":
         $ref: ../../common/components/responses/responses.yaml#/Forbidden
+      "500":
+        $ref: ../../common/components/responses/responses.yaml#/InternalServerError
     parameters:
       - $ref: ../../common/components/parameters/parameters.yaml#/page
       - $ref: ../../common/components/parameters/parameters.yaml#/size
@@ -30,7 +32,7 @@ item:
     tags:
       - Patients
     operationId: getPatient
-    deprecated: true
+    deprecated: false
     summary: Consulter les informations d’un patient suivi.
     description: Scope soignant requis (403 sinon). Le patient doit exister et être suivi par le
       soignant ; sinon 404, sans distinguer les deux cas (BOLA). Un consentement actif du patient envers ce
@@ -48,5 +50,7 @@ item:
         $ref: ../../common/components/responses/responses.yaml#/Forbidden
       "404":
         $ref: ../../common/components/responses/responses.yaml#/PatientNotFound
+      "500":
+        $ref: ../../common/components/responses/responses.yaml#/InternalServerError
     parameters:
       - $ref: ../../common/components/parameters/parameters.yaml#/patientId

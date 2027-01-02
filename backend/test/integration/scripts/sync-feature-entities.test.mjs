@@ -16,6 +16,7 @@ async function fixture(t) {
     'alerts',
     'consents',
     'caregivers',
+    'auth-jwt',
   ]) {
     await mkdir(join(featuresRoot, name, 'entities'), { recursive: true });
   }

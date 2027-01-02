@@ -44,17 +44,19 @@ bearerAuth:
 La propriété `description` résume les règles du contrat.
 
 **Vérification du jeton**
-- L’API est un Resource Server : toutes les routes exigent un JWT et l’API n’en émet aucun.
+- L’API est un Resource Server : toutes les routes du contrat exigent un JWT et l’API n’en émet aucun. La seule route publique est la sonde d’exploitation `GET /health/live`, hors contrat, qui ne retourne aucune donnée métier.
 - La signature RS256 est imposée côté serveur et vérifiée via JWKS.
-- Les claims `exp`, `iss`, `aud` (cette API) et `sub` sont contrôlés.
+- Les claims `iss`, `aud` (cette API), `exp` et `sub` sont exigés présents, `sub` non vide.
 
 **Droits**
-- Un jeton porte un seul scope : `montre`, `patient` ou `soignant`.
+- Le claim `scope` est une chaîne égale à `montre`, `patient` ou `soignant`. Une valeur absente, vide, multiple ou inconnue rend le jeton invalide (`401`).
 - L’identité métier est résolue en base à chaque requête à partir de `sub`.
+- Ordre des contrôles : jeton, association du `sub`, scope et type (`403`), puis objet et consentement (`404`).
 - Le scope autorise une opération, pas l’accès à un objet : les contrôles d’objet et de consentement suivent.
 
 **Réponses d’erreur**
-- `401` : authentification. `403` : scope ou type d’identité. `404` : objet inexistant ou hors périmètre.
+- `401` : authentification, y compris `sub` sans association et jeton au `scope` non conforme. `403` : jeton bien formé dont le scope ou le type d’identité ne permet pas l’opération. `404` : objet inexistant ou hors périmètre.
+- Toute exception de la vérification du jeton donne `401` avec `Bearer error="invalid_token"`, y compris un JWKS inaccessible. Une erreur interne hors vérification (base indisponible, route sans scope déclaré, identité incohérente) donne un `500` générique ; le contrat le déclare (composant `InternalServerError`, `type` `https://veillo.local/errors/internal-error`, sans `WWW-Authenticate`) sur toutes les opérations protégées de V1 et de V2 ; décision tranchée, voir la [conception](../../docs/design.md#7-sécurité).
 - Les erreurs ne révèlent ni la cause du refus, ni le `sub`, ni l’existence d’une identité ou d’un objet.
 - Le fournisseur et le flux OAuth restent à valider.
 
@@ -74,4 +76,4 @@ Authorization: Bearer <jeton>
 - **Spectral** contrôle l’écriture du contrat. La règle `security-roles-known` vérifie, sans exécuter l’API, que les noms de scopes déclarés dans les opérations sont `montre`, `patient` ou `soignant`.
 - **Prism** simule les réponses : il attend un en-tête Bearer, mais accepte n’importe quel jeton.
 
-La vérification réelle des signatures, des claims et des permissions se fait à l’exécution, dans le backend. Elle n’est pas encore raccordée : les routes répondent `401` tant que ce n’est pas fait. L’état exact est suivi dans le [README du backend](../../backend/README.md#tp-s8--authentification-et-autorisation).
+La vérification réelle des signatures, des claims et des permissions se fait à l’exécution, dans le backend. Le Guard JWT protège les routes. L’état exact (implémenté, testé, raccordé) est suivi dans le [README du backend](../../backend/README.md#tp-s8--authentification-et-autorisation).

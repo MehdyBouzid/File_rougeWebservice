@@ -34,7 +34,9 @@
     "migration:create": "node scripts/migrations.mjs create",
     "migration:revert": "node scripts/migrations.mjs revert",
     "test:migrations:postgres": "node test/integration/persistence/test-migrations-postgres.mjs",
-    "iot:simulate": "node scripts/simulate-iot.mjs"
+    "iot:simulate": "node scripts/simulate-iot.mjs",
+    "auth:test-issuer": "node --env-file-if-exists=../.env scripts/test-issuer.mjs",
+    "auth:seed-test-data": "node --env-file-if-exists=../.env scripts/seed-test-identities.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",

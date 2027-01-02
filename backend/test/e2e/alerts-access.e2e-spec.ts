@@ -3,15 +3,15 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { AlertsController } from '../../src/features/alerts/controllers/alerts.controller';
-import { AlertsAccessGuard } from '../../src/features/alerts/guards/alerts-access.guard';
 import { AlertsService } from '../../src/features/alerts/services/alerts.service';
+import { createRefusingAuthProviders } from './auth-jwt-test-providers';
 import { configureHttp } from '../../src/main';
 
 const ALERT_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
 // Vrai Controller et vrai Guard, sans remplacement de la protection.
-// Pas de PostgreSQL ni de JWT : ces tests vérifient uniquement le refus par défaut.
-describe('Alertes — routes protégées avant le raccordement JWT', () => {
+// Pas de PostgreSQL ni de clé de signature : ces tests vérifient les refus du vrai Guard.
+describe('Alertes — routes protégées par le Guard JWT', () => {
   let app: INestApplication<App>;
   const service = {
     listAlerts: jest.fn(),
@@ -22,10 +22,9 @@ describe('Alertes — routes protégées avant le raccordement JWT', () => {
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [AlertsController],
-      providers: [
+      providers: createRefusingAuthProviders().concat([
         { provide: AlertsService, useValue: service },
-        AlertsAccessGuard,
-      ],
+      ]),
     }).compile();
     app = moduleRef.createNestApplication();
     configureHttp(app);

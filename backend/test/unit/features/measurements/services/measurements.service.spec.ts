@@ -74,7 +74,7 @@ describe('MeasurementsService', () => {
 
     it('traduit un dépassement SQL en 400 sans évaluer ni notifier les alertes', async () => {
       repository.saveAll.mockRejectedValue(databaseError('22003'));
-      await expect(service.ingestBatch(validDto)).rejects.toThrow(
+      await expect(service.ingestBatch(PATIENT_ID, validDto)).rejects.toThrow(
         BadRequestException,
       );
       expect(
@@ -84,15 +84,44 @@ describe('MeasurementsService', () => {
     });
     it('renvoie 404 sans transaction si patientId n’est pas un UUID', async () => {
       await expect(
-        service.ingestBatch({ ...validDto, patientId: 'invalide' }),
+        service.ingestBatch(PATIENT_ID, {
+          patientId: 'invalide',
+          batchId: validDto.batchId,
+          measurements: validDto.measurements,
+        }),
       ).rejects.toThrow(NotFoundException);
       expect(transaction).not.toHaveBeenCalled();
+    });
+
+    it('renvoie 404 sans transaction ni écriture pour un autre patient que celui de la montre', async () => {
+      await expect(
+        service.ingestBatch('33333333-3333-4333-8333-333333333333', validDto),
+      ).rejects.toThrow(new NotFoundException('Patient introuvable.'));
+      expect(transaction).not.toHaveBeenCalled();
+      expect(repository.registerBatch).not.toHaveBeenCalled();
+      expect(repository.saveAll).not.toHaveBeenCalled();
+      expect(alertsService.notifyCaregiversOfNewAlerts).not.toHaveBeenCalled();
+    });
+
+    it('accepte le patient de la montre écrit en majuscules', async () => {
+      const watchPatientId = 'abcdefab-2222-4222-8222-abcdefabcdef';
+      const upperCaseDto = {
+        patientId: watchPatientId.toUpperCase(),
+        batchId: validDto.batchId,
+        measurements: validDto.measurements,
+      };
+
+      await expect(
+        service.ingestBatch(watchPatientId, upperCaseDto),
+      ).resolves.toMatchObject({ count: 1 });
+      expect(transaction).toHaveBeenCalledTimes(1);
+      expect(repository.saveAll).toHaveBeenCalledTimes(1);
     });
 
     it('renvoie 404 si le patient n’existe pas, sans enregistrer le lot', async () => {
       repository.patientExists.mockResolvedValue(false);
 
-      await expect(service.ingestBatch(validDto)).rejects.toThrow(
+      await expect(service.ingestBatch(PATIENT_ID, validDto)).rejects.toThrow(
         NotFoundException,
       );
       expect(repository.registerBatch).not.toHaveBeenCalled();
@@ -101,7 +130,7 @@ describe('MeasurementsService', () => {
     it('renvoie 409 si le batchId existe déjà, sans enregistrer de mesure', async () => {
       repository.registerBatch.mockRejectedValue(databaseError('23505'));
 
-      await expect(service.ingestBatch(validDto)).rejects.toThrow(
+      await expect(service.ingestBatch(PATIENT_ID, validDto)).rejects.toThrow(
         ConflictException,
       );
       expect(repository.saveAll).not.toHaveBeenCalled();
@@ -111,18 +140,22 @@ describe('MeasurementsService', () => {
       const error = databaseError('23503');
       repository.registerBatch.mockRejectedValue(error);
 
-      await expect(service.ingestBatch(validDto)).rejects.toBe(error);
+      await expect(service.ingestBatch(PATIENT_ID, validDto)).rejects.toBe(
+        error,
+      );
     });
 
     it('propage une autre erreur d’enregistrement du lot', async () => {
       const error = new Error('connexion perdue');
       repository.registerBatch.mockRejectedValue(error);
 
-      await expect(service.ingestBatch(validDto)).rejects.toBe(error);
+      await expect(service.ingestBatch(PATIENT_ID, validDto)).rejects.toBe(
+        error,
+      );
     });
 
     it('rattache chaque mesure au patient du lot, avec un identifiant serveur', async () => {
-      await service.ingestBatch(validDto);
+      await service.ingestBatch(PATIENT_ID, validDto);
 
       const [savedManager, [measurement]] = repository.saveAll.mock
         .calls[0] as [EntityManager, Array<Record<string, unknown>>];
@@ -140,7 +173,7 @@ describe('MeasurementsService', () => {
     });
 
     it('enregistre le lot et les mesures, puis évalue les seuils dans la même transaction', async () => {
-      await expect(service.ingestBatch(validDto)).resolves.toEqual({
+      await expect(service.ingestBatch(PATIENT_ID, validDto)).resolves.toEqual({
         batchId: 'lot-001',
         patientId: PATIENT_ID,
         count: 1,
@@ -163,7 +196,9 @@ describe('MeasurementsService', () => {
         error,
       );
 
-      await expect(service.ingestBatch(validDto)).rejects.toBe(error);
+      await expect(service.ingestBatch(PATIENT_ID, validDto)).rejects.toBe(
+        error,
+      );
       expect(alertsService.notifyCaregiversOfNewAlerts).not.toHaveBeenCalled();
     });
 
@@ -173,7 +208,7 @@ describe('MeasurementsService', () => {
         recipientCaregiverIds: [CAREGIVER_ID],
       });
 
-      await service.ingestBatch(validDto);
+      await service.ingestBatch(PATIENT_ID, validDto);
 
       expect(alertsService.notifyCaregiversOfNewAlerts).toHaveBeenCalledWith(
         [CAREGIVER_ID],
