@@ -24,12 +24,12 @@ describe('DTO Seuils', () => {
   });
 
   it.each([
-    { ...valid, valeurMin: undefined },
-    { ...valid, valeurMax: null },
-    { ...valid, valeurMin: '60' },
-    { ...valid, valeurMax: Infinity },
-    { ...valid, typeMesure: 'TEMPERATURE' },
-    { ...valid, actif: true },
+    Object.assign({}, valid, { valeurMin: undefined }),
+    Object.assign({}, valid, { valeurMax: null }),
+    Object.assign({}, valid, { valeurMin: '60' }),
+    Object.assign({}, valid, { valeurMax: Infinity }),
+    Object.assign({}, valid, { typeMesure: 'TEMPERATURE' }),
+    Object.assign({}, valid, { actif: true }),
   ])('rejette une création non conforme : %j', async (body) => {
     await expect(validate(body, CreateThresholdDto)).rejects.toBeInstanceOf(
       BadRequestException,

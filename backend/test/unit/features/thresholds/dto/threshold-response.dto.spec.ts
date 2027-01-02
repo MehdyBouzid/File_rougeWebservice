@@ -29,12 +29,12 @@ describe('ThresholdDto', () => {
   });
 
   it('conserve les décimales stockées, les bornes égales et la désactivation', () => {
-    const dto = new ThresholdDto({
-      ...threshold,
+    const storedThreshold = Object.assign({}, threshold, {
       valeurMin: 12.34,
       valeurMax: 12.34,
       actif: false,
     });
+    const dto = new ThresholdDto(storedThreshold);
 
     expect(dto).toMatchObject({
       valeurMin: 12.34,

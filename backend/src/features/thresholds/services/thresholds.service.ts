@@ -18,7 +18,11 @@ import {
   type ThresholdListDto,
 } from '../dto/threshold-response.dto';
 import { CaregiversService } from '../../caregivers/services/caregivers.service';
+import type { Threshold } from '../entities/threshold.entity';
 import { ThresholdsRepository } from '../repositories/thresholds.repository';
+
+const PATIENT_NOT_FOUND = 'Patient introuvable.';
+const THRESHOLD_NOT_FOUND = 'Seuil introuvable.';
 
 // L'ordre contractuel est 404 → 428 → 412 → 400 : le corps du PATCH est validé après les
 // préconditions. Le pipe global le validerait avant le Controller, d'où ce pipe déclenché à la main.
@@ -63,14 +67,16 @@ export class ThresholdsService {
       patientId,
     );
     if (!isUuid(seuilId)) {
-      throw new NotFoundException('Seuil introuvable.');
+      throw new NotFoundException(THRESHOLD_NOT_FOUND);
     }
 
     const threshold = await this.thresholdsRepository.findForPatient(
       seuilId,
       patientId,
     );
-    if (!threshold) throw new NotFoundException('Seuil introuvable.');
+    if (!threshold) {
+      throw new NotFoundException(THRESHOLD_NOT_FOUND);
+    }
     return new ThresholdDto(threshold);
   }
 
@@ -80,21 +86,24 @@ export class ThresholdsService {
   createPatientThreshold(
     caregiverId: string,
     patientId: string,
-    dto: CreateThresholdDto,
+    thresholdCreation: CreateThresholdDto,
   ): Promise<ThresholdDto> {
     return this.runAuthorizedWriteTransaction(
       caregiverId,
       patientId,
       async (manager) => {
-        this.assertBounds(dto.valeurMin, dto.valeurMax);
+        this.assertBounds(
+          thresholdCreation.valeurMin,
+          thresholdCreation.valeurMax,
+        );
 
-        // Un second seuil actif du même type viole l'index unique : `runAuthorizedWriteTransaction` le traduit en 409.
+        // Un second seuil actif du même type viole l'index unique, traduit en 409 par la transaction.
         const threshold = await this.thresholdsRepository.save(manager, {
           idSeuil: randomUUID(),
           idPatient: patientId,
-          typeMesure: dto.typeMesure,
-          valeurMin: dto.valeurMin,
-          valeurMax: dto.valeurMax,
+          typeMesure: thresholdCreation.typeMesure,
+          valeurMin: thresholdCreation.valeurMin,
+          valeurMax: thresholdCreation.valeurMax,
           actif: true,
         });
         return new ThresholdDto(threshold);
@@ -118,7 +127,7 @@ export class ThresholdsService {
       patientId,
       async (manager) => {
         if (!isUuid(seuilId)) {
-          throw new NotFoundException('Seuil introuvable.');
+          throw new NotFoundException(THRESHOLD_NOT_FOUND);
         }
 
         // Le verrou de ligne garde cet état valable jusqu'à la fin de la transaction.
@@ -128,60 +137,81 @@ export class ThresholdsService {
             seuilId,
             patientId,
           );
-        if (!threshold) throw new NotFoundException('Seuil introuvable.');
+        if (!threshold) {
+          throw new NotFoundException(THRESHOLD_NOT_FOUND);
+        }
 
         this.assertIfMatch(ifMatch, createEtag(new ThresholdDto(threshold)));
-
-        const thresholdPatch = (await patchBodyPipe.transform(body, {
-          type: 'body',
-          metatype: PatchThresholdDto,
-        })) as PatchThresholdDto;
-        let hasSentProperty = false;
-        for (const sentValue of Object.values(thresholdPatch)) {
-          if (sentValue !== undefined) {
-            hasSentProperty = true;
-          }
-        }
-        if (!hasSentProperty) {
-          throw new BadRequestException(
-            'La modification doit contenir au moins une propriété.',
-          );
-        }
-
-        // État final : le PATCH ne remplace que les propriétés envoyées.
-        let valeurMin = threshold.valeurMin;
-        if (thresholdPatch.valeurMin !== undefined) {
-          valeurMin = thresholdPatch.valeurMin;
-        }
-        let valeurMax = threshold.valeurMax;
-        if (thresholdPatch.valeurMax !== undefined) {
-          valeurMax = thresholdPatch.valeurMax;
-        }
-        let actif = threshold.actif;
-        if (thresholdPatch.actif !== undefined) {
-          actif = thresholdPatch.actif;
-        }
-        this.assertBounds(valeurMin, valeurMax);
-
-        // Activer un second seuil du même type viole l'index unique : `runAuthorizedWriteTransaction` le traduit en 409.
-        const thresholdToSave = Object.assign({}, threshold, {
-          valeurMin: valeurMin,
-          valeurMax: valeurMax,
-          actif: actif,
-        });
-        const updated = await this.thresholdsRepository.save(
-          manager,
-          thresholdToSave,
+        const thresholdPatch = await this.validatePatchBody(body);
+        const patchedThreshold = this.applyPatch(threshold, thresholdPatch);
+        this.assertBounds(
+          patchedThreshold.valeurMin,
+          patchedThreshold.valeurMax,
         );
-        return new ThresholdDto(updated);
+
+        // Activer un second seuil du même type viole l'index unique, traduit en 409 par la transaction.
+        const savedThreshold = await this.thresholdsRepository.save(
+          manager,
+          patchedThreshold,
+        );
+        return new ThresholdDto(savedThreshold);
       },
     );
   }
 
+  /** Valide le corps d'un PATCH et refuse (400) une modification sans aucune propriété. */
+  private async validatePatchBody(body: unknown): Promise<PatchThresholdDto> {
+    const thresholdPatch = (await patchBodyPipe.transform(body, {
+      type: 'body',
+      metatype: PatchThresholdDto,
+    })) as PatchThresholdDto;
+
+    let hasSentProperty = false;
+    for (const sentValue of Object.values(thresholdPatch)) {
+      if (sentValue !== undefined) {
+        hasSentProperty = true;
+      }
+    }
+    if (!hasSentProperty) {
+      throw new BadRequestException(
+        'La modification doit contenir au moins une propriété.',
+      );
+    }
+    return thresholdPatch;
+  }
+
+  /** Construit l'état final du seuil, où seules les propriétés envoyées remplacent les anciennes. */
+  private applyPatch(
+    threshold: Threshold,
+    thresholdPatch: PatchThresholdDto,
+  ): Omit<Threshold, 'patient'> {
+    let valeurMin = threshold.valeurMin;
+    if (thresholdPatch.valeurMin !== undefined) {
+      valeurMin = thresholdPatch.valeurMin;
+    }
+    let valeurMax = threshold.valeurMax;
+    if (thresholdPatch.valeurMax !== undefined) {
+      valeurMax = thresholdPatch.valeurMax;
+    }
+    let actif = threshold.actif;
+    if (thresholdPatch.actif !== undefined) {
+      actif = thresholdPatch.actif;
+    }
+
+    return {
+      idSeuil: threshold.idSeuil,
+      idPatient: threshold.idPatient,
+      typeMesure: threshold.typeMesure,
+      valeurMin: valeurMin,
+      valeurMax: valeurMax,
+      actif: actif,
+    };
+  }
+
   /**
-   * Exécute une écriture dans une transaction READ COMMITTED : accès contrôlé, puis consentement verrouillé.
-   * Un retrait simultané attend la fin de l'écriture, ou est vu ici et la fait refuser. Les erreurs
-   * PostgreSQL attendues sont traduites en erreurs HTTP.
+   * Exécute une écriture dans une transaction READ COMMITTED : accès contrôlé, puis consentement
+   * verrouillé. Un retrait simultané attend la fin de l'écriture, ou est vu ici et la fait refuser.
+   * Les erreurs PostgreSQL attendues sont traduites en erreurs HTTP.
    */
   private async runAuthorizedWriteTransaction<T>(
     caregiverId: string,
@@ -200,7 +230,7 @@ export class ThresholdsService {
               patientId,
             );
           if (!consentIsActive) {
-            throw new NotFoundException('Patient introuvable.');
+            throw new NotFoundException(PATIENT_NOT_FOUND);
           }
           return operation(manager);
         },
@@ -238,7 +268,7 @@ export class ThresholdsService {
     patientId: string,
   ): Promise<void> {
     if (!isUuid(caregiverId) || !isUuid(patientId)) {
-      throw new NotFoundException('Patient introuvable.');
+      throw new NotFoundException(PATIENT_NOT_FOUND);
     }
 
     const hasAccess = await this.thresholdsRepository.canAccessPatient(
@@ -246,7 +276,9 @@ export class ThresholdsService {
       patientId,
       caregiverId,
     );
-    if (!hasAccess) throw new NotFoundException('Patient introuvable.');
+    if (!hasAccess) {
+      throw new NotFoundException(PATIENT_NOT_FOUND);
+    }
   }
 
   /** Refuse (400) un seuil dont le minimum dépasse le maximum. */
@@ -258,6 +290,7 @@ export class ThresholdsService {
     }
   }
 
+  /** Protège contre l'écrasement d'une modification : 428 sans If-Match, 412 si le seuil a changé. */
   private assertIfMatch(
     ifMatch: string | undefined,
     currentEtag: string,

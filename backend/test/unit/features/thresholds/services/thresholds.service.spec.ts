@@ -95,7 +95,10 @@ describe('ThresholdsService', () => {
 
   describe('lectures', () => {
     it('liste les seuils actifs et inactifs dans items, après contrôle d’accès', async () => {
-      const inactive = { ...threshold, idSeuil: OTHER_ID, actif: false };
+      const inactive = Object.assign({}, threshold, {
+        idSeuil: OTHER_ID,
+        actif: false,
+      });
       repository.listForPatient.mockResolvedValue([threshold, inactive]);
       const result = await service.listPatientThresholds(
         CAREGIVER_ID,
@@ -127,12 +130,11 @@ describe('ThresholdsService', () => {
         SEUIL_ID,
       );
       expect(result).not.toBeInstanceOf(Threshold);
-      expect(result).toEqual({
-        seuilId: SEUIL_ID,
-        patientId: PATIENT_ID,
-        ...createDto,
-        actif: true,
-      });
+      const expectedDetail = Object.assign(
+        { seuilId: SEUIL_ID, patientId: PATIENT_ID, actif: true },
+        createDto,
+      );
+      expect(result).toEqual(expectedDetail);
       expect(repository.findForPatient).toHaveBeenCalledWith(
         SEUIL_ID,
         PATIENT_ID,
@@ -206,45 +208,46 @@ describe('ThresholdsService', () => {
       expect(saved.idSeuil).toMatch(
         /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
       );
-      expect(saved).toMatchObject({
-        idPatient: PATIENT_ID,
-        actif: true,
-        ...createDto,
-      });
+      const expectedSaved = Object.assign(
+        { idPatient: PATIENT_ID, actif: true },
+        createDto,
+      );
+      expect(saved).toMatchObject(expectedSaved);
       expect(repository.save.mock.calls[0][0]).toBe(manager);
-      expect(result).toMatchObject({
-        patientId: PATIENT_ID,
-        ...createDto,
-        actif: true,
-      });
+      const expectedResponse = Object.assign(
+        { patientId: PATIENT_ID, actif: true },
+        createDto,
+      );
+      expect(result).toMatchObject(expectedResponse);
     });
 
     it('autorise des bornes égales', async () => {
+      const equalBounds = Object.assign({}, createDto, { valeurMin: 100 });
       await expect(
-        service.createPatientThreshold(CAREGIVER_ID, PATIENT_ID, {
-          ...createDto,
-          valeurMin: 100,
-        }),
+        service.createPatientThreshold(CAREGIVER_ID, PATIENT_ID, equalBounds),
       ).resolves.toMatchObject({ valeurMin: 100, valeurMax: 100 });
     });
 
     it('refuse des bornes inversées sans écriture', async () => {
+      const invertedBounds = Object.assign({}, createDto, { valeurMin: 101 });
       await expect(
-        service.createPatientThreshold(CAREGIVER_ID, PATIENT_ID, {
-          ...createDto,
-          valeurMin: 101,
-        }),
+        service.createPatientThreshold(
+          CAREGIVER_ID,
+          PATIENT_ID,
+          invertedBounds,
+        ),
       ).rejects.toThrow(BadRequestException);
       expect(repository.save).not.toHaveBeenCalled();
     });
 
     it('retourne les bornes relues après stockage et non les valeurs initiales', async () => {
-      repository.save.mockResolvedValue({ ...threshold, valeurMin: 60.01 });
+      const roundedThreshold = Object.assign(new Threshold(), threshold, {
+        valeurMin: 60.01,
+      });
+      repository.save.mockResolvedValue(roundedThreshold);
+      const preciseBounds = Object.assign({}, createDto, { valeurMin: 60.005 });
       await expect(
-        service.createPatientThreshold(CAREGIVER_ID, PATIENT_ID, {
-          ...createDto,
-          valeurMin: 60.005,
-        }),
+        service.createPatientThreshold(CAREGIVER_ID, PATIENT_ID, preciseBounds),
       ).resolves.toMatchObject({ valeurMin: 60.01 });
     });
   });

@@ -57,7 +57,11 @@ describe('Validation OpenAPI des consentements (bundle réel)', () => {
       'dates nulles et état inactif',
       {
         items: [
-          { ...consent, dateDebut: null, dateFin: null, etat: 'INACTIF' },
+          Object.assign({}, consent, {
+            dateDebut: null,
+            dateFin: null,
+            etat: 'INACTIF',
+          }),
         ],
       },
     ],
@@ -65,7 +69,9 @@ describe('Validation OpenAPI des consentements (bundle réel)', () => {
       'un soignant sans nom ni prénom',
       {
         items: [
-          { ...consent, soignant: { ...caregiver, nom: null, prenom: null } },
+          Object.assign({}, consent, {
+            soignant: Object.assign({}, caregiver, { nom: null, prenom: null }),
+          }),
         ],
       },
     ],
@@ -79,10 +85,12 @@ describe('Validation OpenAPI des consentements (bundle réel)', () => {
 
   // `undefined` retire la clé lors de la sérialisation JSON.
   const withConsent = (change: object) => ({
-    items: [{ ...consent, ...change }],
+    items: [Object.assign({}, consent, change)],
   });
-  const withCaregiver = (change: object) =>
-    withConsent({ soignant: { ...caregiver, ...change } });
+  const withCaregiver = (change: object) => {
+    const changedCaregiver = Object.assign({}, caregiver, change);
+    return withConsent({ soignant: changedCaregiver });
+  };
 
   it.each<[string, object]>([
     ['tableau nu sans items', [consent]],
