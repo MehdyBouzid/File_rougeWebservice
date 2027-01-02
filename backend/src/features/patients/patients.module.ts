@@ -3,13 +3,13 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { featureEntities } from '../../persistence/feature-entities.generated';
 import { PatientsController } from './controllers/patients.controller';
 import { PatientsService } from './services/patients.service';
-import { PatientsAccessGuard } from './guards/patients-access.guard';
+import { AuthJwtModule } from '../auth-jwt/auth-jwt.module';
 import { PatientsRepository } from './repositories/patients.repository';
 
 @Module({
-  imports: [TypeOrmModule.forFeature(featureEntities.patients)],
+  imports: [AuthJwtModule, TypeOrmModule.forFeature(featureEntities.patients)],
   controllers: [PatientsController],
-  providers: [PatientsService, PatientsRepository, PatientsAccessGuard],
+  providers: [PatientsService, PatientsRepository],
   exports: [PatientsService],
 })
 export class PatientsModule {}

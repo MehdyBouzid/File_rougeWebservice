@@ -121,7 +121,7 @@ Le [middleware V1](../../backend/src/common/http/v1-deprecation.middleware.ts) a
 
 ## État d’implémentation
 
-- **V1** — Les 13 opérations du contrat sont marquées `deprecated: true`. Les routes métier sont présentes, mais leurs Guards répondent `401` en attendant le JWT du TP8. Les contrôles `428` et `412` décrits plus haut se trouvent après cette étape.
+- **V1** — Les 13 opérations du contrat sont marquées `deprecated: true`. Les routes métier sont présentes et protégées par le Guard JWT, qui refuse un appel sans jeton valide en `401`. Les contrôles `428` et `412` décrits plus haut se trouvent après cette étape.
 - **V2** — Le contrat existe et les derniers contrôles locaux documentés (Spectral et Redocly) étaient sans erreur. Les routes `/v2` annoncées par `Link` ne sont pas implémentées.
 
 Le suivi du code est dans le [README du backend](../../backend/README.md#routes-et-traitements-présents).

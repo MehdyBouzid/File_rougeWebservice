@@ -3,22 +3,21 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { ConsentsController } from '../../src/features/consents/controllers/consents.controller';
-import { ConsentsAccessGuard } from '../../src/features/consents/guards/consents-access.guard';
 import { ConsentsService } from '../../src/features/consents/services/consents.service';
+import { createRefusingAuthProviders } from './auth-jwt-test-providers';
 import { configureHttp } from '../../src/main';
 
-// Aucun remplacement du Guard : les routes doivent rester fermées en attendant JWT.
-describe('Consentements — refus par défaut', () => {
+// Vrai Controller et vrai Guard JWT, sans clé de signature : tout appel doit être refusé.
+describe('Consentements — routes protégées par le Guard JWT', () => {
   let app: INestApplication<App>;
   const service = { listMyConsents: jest.fn(), withdrawConsent: jest.fn() };
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [ConsentsController],
-      providers: [
+      providers: createRefusingAuthProviders().concat([
         { provide: ConsentsService, useValue: service },
-        ConsentsAccessGuard,
-      ],
+      ]),
     }).compile();
     app = moduleRef.createNestApplication();
     configureHttp(app);

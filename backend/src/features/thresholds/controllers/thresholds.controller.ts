@@ -22,21 +22,21 @@ import type {
   ThresholdDto,
   ThresholdListDto,
 } from '../dto/threshold-response.dto';
-import {
-  type AuthenticatedThresholdRequest,
-  ThresholdsAccessGuard,
-} from '../guards/thresholds-access.guard';
+import { RequiredScope } from '../../auth-jwt/decorators/required-scope.decorator';
+import { AuthJwtGuard } from '../../auth-jwt/guards/auth-jwt.guard';
+import type { AuthenticatedCaregiverRequest } from '../../auth-jwt/interfaces/authenticated-request.interface';
 import { ThresholdsService } from '../services/thresholds.service';
 
 @Controller('patients/:patientId/seuils')
-@UseGuards(ThresholdsAccessGuard)
+@UseGuards(AuthJwtGuard)
+@RequiredScope('soignant')
 export class ThresholdsController {
   constructor(private readonly thresholdsService: ThresholdsService) {}
 
   /** Liste les seuils d'un patient suivi par le soignant authentifié. */
   @Get()
   listPatientThresholds(
-    @Req() request: AuthenticatedThresholdRequest,
+    @Req() request: AuthenticatedCaregiverRequest,
     @Param('patientId') patientId: string,
   ): Promise<ThresholdListDto> {
     return this.thresholdsService.listPatientThresholds(
@@ -48,7 +48,7 @@ export class ThresholdsController {
   /** Retourne un seuil du patient. */
   @Get(':seuilId')
   async getPatientThreshold(
-    @Req() request: AuthenticatedThresholdRequest,
+    @Req() request: AuthenticatedCaregiverRequest,
     @Param('patientId') patientId: string,
     @Param('seuilId') seuilId: string,
     @Headers('if-none-match') ifNoneMatch: string | undefined,
@@ -74,15 +74,15 @@ export class ThresholdsController {
   @Post()
   @HttpCode(HttpStatus.CREATED)
   async createPatientThreshold(
-    @Req() request: AuthenticatedThresholdRequest,
+    @Req() request: AuthenticatedCaregiverRequest,
     @Param('patientId') patientId: string,
-    @Body() dto: CreateThresholdDto,
+    @Body() thresholdCreation: CreateThresholdDto,
     @Res({ passthrough: true }) response: Response,
   ): Promise<ThresholdDto> {
     const threshold = await this.thresholdsService.createPatientThreshold(
       request.user.caregiverId,
       patientId,
-      dto,
+      thresholdCreation,
     );
     response.setHeader('ETag', createEtag(threshold));
     response.setHeader(
@@ -98,7 +98,7 @@ export class ThresholdsController {
    */
   @Patch(':seuilId')
   async updatePatientThreshold(
-    @Req() request: AuthenticatedThresholdRequest,
+    @Req() request: AuthenticatedCaregiverRequest,
     @Param('patientId') patientId: string,
     @Param('seuilId') seuilId: string,
     @Body() body: unknown,

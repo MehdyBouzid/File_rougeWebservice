@@ -31,12 +31,16 @@ export function isValidRfc3339DateTime(value: unknown): boolean {
   const minute = Number(match[5]);
   const second = Number(match[6]);
 
+  // PostgreSQL ne connaît pas l'année zéro.
+  if (year < 1) return false;
   if (month < 1 || month > 12) return false;
   if (day < 1 || day > 31) return false;
   if (hour > 23 || minute > 59 || second > 59) return false;
 
   // Vérifie que le jour existe réellement dans le mois (ex. rejette 2026-02-30).
-  const calendarCheck = new Date(Date.UTC(year, month - 1, day));
+  // Date.UTC lirait les années 0 à 99 comme 1900 à 1999.
+  const calendarCheck = new Date(0);
+  calendarCheck.setUTCFullYear(year, month - 1, day);
   if (
     calendarCheck.getUTCFullYear() !== year ||
     calendarCheck.getUTCMonth() !== month - 1 ||

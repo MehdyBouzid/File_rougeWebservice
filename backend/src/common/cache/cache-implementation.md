@@ -102,4 +102,4 @@ Les [commandes de test](../../../../docs/tests/test-commands.md#cibler-un-fichie
 
 - Le calcul actuel utilise SHA-256 sur la sérialisation JSON de la représentation `ThresholdDto`; les tags faibles ne satisfont pas `If-Match`, et `If-Match: *` est accepté si le seuil existe.
 - La politique `Cache-Control` et le traitement des en-têtes mal formés restent à préciser dans le [contrat du cache](../../../../openapi/cache/cache-contract.md#décisions-restant-à-valider).
-- Les routes restent fermées en `401` tant que l’authentification JWT n’est pas raccordée.
+- Les routes des Seuils exigent un jeton `soignant` avant tout traitement du cache.

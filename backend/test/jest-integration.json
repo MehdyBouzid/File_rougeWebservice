@@ -2,8 +2,27 @@
   "moduleFileExtensions": ["js", "json", "ts"],
   "rootDir": "..",
   "testEnvironment": "node",
+  "maxWorkers": 1,
   "testMatch": ["<rootDir>/test/integration/**/*.int-spec.ts"],
+  "setupFiles": ["<rootDir>/test/auth-jwt-environment.js"],
   "transform": {
-    "^.+\\.(t|j)s$": "ts-jest"
-  }
+    "^.+\\.ts$": [
+      "ts-jest",
+      {
+        "tsconfig": { "module": "commonjs", "resolvePackageJsonExports": false }
+      }
+    ],
+    "^.+\\.js$": [
+      "ts-jest",
+      {
+        "tsconfig": {
+          "allowJs": true,
+          "module": "commonjs",
+          "resolvePackageJsonExports": false,
+          "esModuleInterop": true
+        }
+      }
+    ]
+  },
+  "transformIgnorePatterns": ["/node_modules/(?!(\\.pnpm/)?jose)"]
 }

@@ -14,31 +14,63 @@ Les [choix techniques](../CHOIX_TECHNIQUES.md) justifient les technologies reten
 Cette section est la référence unique de l’état d’implémentation. Les [six ressources](../README.md#features-métier) sont codées (Entities, Repositories, DTO, Services) ; seul le Service Soignants n’a pas de route.
 
 - **Routes codées :** treize routes métier. Patients (2), Consentements (2), Seuils (4), Mesures (2) et Alertes (3), avec leurs Controllers.
-- **Fermées en `401` :** un Guard par ressource répond toujours `401` avec `WWW-Authenticate: Bearer`, car OAuth/JWT n’est pas raccordé. Remplacer les Guards par la vérification du JWT, qui fournit `request.user`, est le dernier prérequis avant d’ouvrir les routes.
+- **Authentification :** les treize routes exigent un JWT et le scope du contrat ([TP S8](#tp-s8--authentification-et-autorisation)).
 - **Contrôles d’accès :** l’identité du soignant est transmise au Service. Le suivi et un consentement actif sont exigés pour Patients, Seuils, la consultation des Mesures et les Alertes ; Consentements se limite au périmètre du patient connecté. La règle de consentement est partagée dans [consent-validity.ts](src/features/consents/consent-validity.ts).
 - **Cache HTTP des Seuils :** les réponses de détail portent un ETag fort ; `If-None-Match` renvoie `304` après le contrôle d’accès, et le PATCH vérifie `If-Match` sur le seuil verrouillé (`428` absent, `412` non correspondant).
 - **Versioning :** seule la V1 est servie ; ses réponses portent les en-têtes `Deprecation`, `Sunset` et `Link`. Le contrat [V2](../openapi/openapi-v2.yaml) n’a aucune route `/v2` implémentée : cette extension est facultative dans le TP6 ([ADR 0001](../docs/adr/0001-versioning.md#état-dimplémentation)).
-- **Reste à raccorder :** OAuth/JWT et les contrôles d’accès sur les routes ([TP S8](#tp-s8--authentification-et-autorisation)), durcissement (TP9) et scénarios d’intégration métier avec persistance.
+- **Reste à faire :** durcissement (TP9) et scénarios d’intégration métier encore marqués `it.todo`.
 
 ## TP S8 — Authentification et autorisation
+
+L'[architecture interne de `auth-jwt`](src/features/auth-jwt/auth-jwt-architecture.md) décrit les composants, leurs dépendances et le parcours d'une requête authentifiée.
 
 L’API joue le rôle de Resource Server : elle vérifie les jetons et n’en émet aucun. La [conception](../docs/design.md#7-sécurité) détaille le mécanisme, le [contrat](../docs/api.md#règles-daccès-communes) décrit le comportement attendu.
 
 **Conception validée :**
 
 - **Jeton :** JWT signé en RS256, avec le schéma de sécurité `bearerAuth` ([security.yaml](../openapi/auth-jwt/components/security.yaml)).
-- **Scope :** un seul par jeton, parmi `montre`, `patient` et `soignant`.
+- **Scope :** claim `scope` égal exactement à `montre`, `patient` ou `soignant`. Absent, vide, multiple ou inconnu, il donne `401` ; `403` est réservé à un jeton bien formé insuffisant pour l’opération ou au type d’identité incompatible.
+- **Claims :** `iss`, `aud`, `exp` et `sub` obligatoires, `sub` non vide.
+- **Ordre des contrôles :** jeton, association du `sub` en base (`401` sans association), scope et type (`403`), puis objet et consentement (`404`).
+- **Route publique :** `GET /health/live` ([HealthController](src/common/health/health.controller.ts)), hors contrat, sans donnée métier.
 - **Identité :** le claim `sub` donne l’identité métier par la table technique `identite_authentification` ([conception](../docs/design.md#identité-dauthentification)).
 - **Droits :** la [matrice des permissions](../docs/design.md#matrice-rôles--actions) précède les contrôles d’objet et de consentement.
 
-**Reste à réaliser :**
+**Implémenté** (code présent dans `src/features/auth-jwt/`) :
 
-- Finalisation et validation du contrat OpenAPI.
-- Installation de `jose` dans `backend/`.
-- Migration et Entity `identite_authentification` à créer.
-- Vérification des JWT et des claims, en remplacement des Guards qui répondent `401`.
-- Contrôles d’autorisation sur les routes.
-- Tests de sécurité et intégration CI.
+- **Dépendance :** `jose` installée dans [package.json](package.json).
+- **Module :** [`AuthJwtModule`](src/features/auth-jwt/auth-jwt.module.ts) lit la configuration, choisit la source des clés et exporte le vérificateur et le service d’identité ; chaque module protégé l’importe.
+- **Vérificateur :** `JwtVerifierService` ([jwt-verifier.service.ts](src/features/auth-jwt/services/jwt-verifier.service.ts)) utilise `jwtVerify` de `jose`, algorithme `RS256` seul, claims `iss`, `aud`, `exp` et `sub` exigés, `sub` non vide, `scope` strictement `montre`, `patient` ou `soignant`.
+- **Identité :** `AuthIdentitiesRepository` et `AuthIdentityService` lisent l’association du `sub` en base à chaque requête, sans cache ; `401` sans association, puis `403` si le type ou le scope est incompatible.
+- **Guard et scope :** décorateur `RequiredScope` et `AuthJwtGuard`, qui pose `request.user = { patientId }` pour `PATIENT` et `MONTRE`, `{ caregiverId }` pour `SOIGNANT`, et émet `WWW-Authenticate` : `Bearer` sans jeton, `Bearer error="invalid_token"`, `Bearer error="insufficient_scope"`.
+- **Erreurs :** toute exception de la vérification du jeton, JWKS inaccessible compris, donne `401` `application/problem+json` ; une erreur hors vérification (panne PostgreSQL pendant la résolution de l’identité, route protégée sans `@RequiredScope`, identité incohérente en base) donne un `500` générique, sans `WWW-Authenticate` ni détail. L’accès reste refusé dans tous les cas. Le contrat OpenAPI déclare ce `500` (composant `InternalServerError`) sur toutes les opérations protégées de V1 et de V2 ; décision tranchée, voir [conception](../docs/design.md#7-sécurité). Le bundle `openapi.bundle.yaml` doit être régénéré pour le refléter.
+- **Persistance :** entité [`AuthIdentity`](src/features/auth-jwt/entities/auth-identity.entity.ts) (table `identite_authentification`), enregistrée dans le registre TypeORM (clé `auth-jwt`), et migration `1794929035075-CreateAuthIdentities` : clé primaire, deux `CHECK`, deux clés étrangères en `NO ACTION`, deux index. Noms des contraintes : [conception](../docs/design.md#modèle-de-lidentité-dauthentification-implémenté).
+- **Configuration :** `AuthJwtConfig` ([auth-jwt.config.ts](src/features/auth-jwt/config/auth-jwt.config.ts)) lit et valide `AUTH_JWT_ISSUER`, `AUTH_JWT_AUDIENCE` et `AUTH_JWT_JWKS_URL`, sans valeur par défaut ; RS256 est imposé par une constante. L’URL du JWKS doit être en HTTPS si `NODE_ENV=production` (HTTP admis en développement et en test) ; l’émetteur et l’audience ne peuvent ni commencer ni finir par un espace. Elle est couverte par des tests unitaires ([auth-jwt.config.spec.ts](test/unit/features/auth-jwt/auth-jwt.config.spec.ts)).
+
+**Testé :**
+
+- **Unitaires :** 485 tests passent (45 suites), dont un qui vérifie le scope posé sur chaque route métier, à partir d’une table tenue à la main d’après le contrat. `auth-jwt` couvre aussi une chaîne HTTP avec `supertest` : sans jeton `401`, jeton malformé, expiré, d’une autre clé ou audience `401`, scope ou type insuffisant `403`, erreurs internes `500`, absence de fuite dans les réponses.
+- **E2E :** 193 tests passent ; les refus des routes protégées passent par le vrai Guard.
+- **Application démarrée :** vérifiée à la main sur un PostgreSQL jetable (jetons de développement, `200`, `401`, `403`, `404` sans consentement, `500` si la base d’identité est indisponible, démarrage refusé sans configuration).
+- **Migration :** vérifiée une fois sur un PostgreSQL jetable (9 migrations montantes et descendantes, `CHECK` et clés étrangères exercés). Aucun test automatisé du dépôt ne la rejoue.
+- **HTTP réel (29/12) :** 161 contrôles réussis sur 161, API compilée et PostgreSQL jetable, JWKS local compris.
+- **Intégration (29/12) :** 112 tests passent sur PostgreSQL réel (173 `it.todo` restent à écrire), dont [security.int-spec.ts](test/integration/security.int-spec.ts) : `401`, `403`, `404` BOLA en lecture et écriture, consentement. [Commande et base de test](../docs/tests/integration-testing.md#exécuter-les-tests).
+- **Non testé :** émetteur JWKS réel ; durées du cache JWKS et rotation de clé ; exécution GitHub Actions.
+
+**Raccordé : oui.**
+
+- **`soignant` :** Patients, Seuils, Alertes et consultation des Mesures. **`patient` :** Consentements.
+- **`montre` :** `POST /measurements`. Un `patientId` différent du patient de la montre est refusé en `404`, sans exiger de consentement ([conception](../docs/design.md#identité-dauthentification)).
+- **Environnement :** `AUTH_JWT_ISSUER`, `AUTH_JWT_AUDIENCE` et `AUTH_JWT_JWKS_URL` sont obligatoires ([.env.example](../.env.example)). Pour le développement, [compose.dev.yaml](../compose.dev.yaml) lance un émetteur de test séparé qui affiche un jeton par scope ([commandes](../README.md#développer-avec-docker-et-des-jetons-de-test)) ; l’API n’en signe aucun.
+
+**Filtre d’erreurs :** [problem-details.filter.ts](src/common/http/problem-details.filter.ts) rend les `401` et `403` en `application/problem+json` conforme au schéma `Problem` du contrat, avec `WWW-Authenticate` préservé. Le `type` est `https://veillo.local/errors/http-401` (ou `http-403`) et le titre « Erreur HTTP » ; les exemples du contrat (`about:blank`, « Authentification invalide », « Accès refusé ») sont illustratifs, l’écart est cosmétique. Les `5xx` portent un `detail` générique.
+
+**Reste à réaliser (exigences obligatoires du TP S8) :**
+
+- CI verte : le job Schemathesis envoie un jeton par scope, mais l’opération soignant échoue sur des [écarts entre contrat et validation](../openapi/schemathesis/schemathesis.md#place-dans-la-ci), à arbitrer.
+- Partie B (audit BOLA de la cible vulnérable, `rapport-audit.md`) : cible et inventaire du TP S7 non disponibles. Les [contrôles curl sur Veillo](../preuves/veillo-acces.sh) ne la remplacent pas.
+
+Déjà présents : tests d’intégration des refus, [modèle de menaces](../docs/threat-model.md), matrice rôles × actions dans [design.md](../docs/design.md#matrice-rôles--actions), `securitySchemes` `bearerAuth` et réponses `401` et `403` dans `openapi.yaml` et `openapi-v2.yaml`, [déclaration d’usage de l’IA](../IA.md).
 
 ## Environnement technique
 
@@ -87,6 +119,23 @@ npm --prefix backend run persistence:sync
 ```
 
 Le code backend ne lit aucun fichier `.env` : `node --env-file` charge le `.env` racine (Node 22) avant de lancer le CLI Nest. `npm --prefix backend run start:dev` (`nest start --watch`) ne charge pas ce fichier et ne convient que si les variables sont déjà exportées dans le shell. Depuis l’hôte, `DB_HOST` et `DB_PORT` ciblent PostgreSQL via son port publié ; dans Docker, Compose fournit `postgres:5432`. NestJS écoute sur `PORT`, ou `3000` par défaut ; `BACKEND_PORT` ne sert qu’à Compose, pour le port hôte.
+
+## Tester l’API avec Swagger UI
+
+Swagger UI affiche le [bundle OpenAPI](../openapi/openapi.bundle.yaml) sur `http://localhost:3000/docs` (port `BACKEND_PORT`). La page n’existe que si `NODE_ENV` vaut exactement `development`.
+
+```bash
+docker compose -f compose.yaml -f compose.dev.yaml up --build -d
+docker compose -f compose.yaml -f compose.dev.yaml logs test-issuer
+```
+
+1. Copier le jeton du scope voulu, après `TEST TOKEN <scope>:`.
+2. Cliquer sur **Authorize**, coller le jeton sans le préfixe `Bearer`, puis valider.
+3. Ouvrir une route, cliquer sur **Try it out**, puis sur **Execute**.
+
+Le scope requis figure dans la description de chaque opération. Le jeton reste en mémoire de la page : un rechargement l’efface. Les requêtes partent réellement vers l’API et peuvent écrire en base.
+
+Après une modification du contrat, [régénérer le bundle](../openapi/bundle.md) puis reconstruire l’image. Le bundle ne contient que les routes V1, marquées dépréciées ; les routes `/v2` de [openapi-v2.yaml](../openapi/openapi-v2.yaml) n’y figurent pas.
 
 ## Travailler dans une ressource
 

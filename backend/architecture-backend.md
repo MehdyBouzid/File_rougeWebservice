@@ -40,7 +40,7 @@ Les tests sont centralisés dans `test/`. Les dossiers unitaires reproduisent ce
 
 ## Modules et couches
 
-[AppModule](src/app.module.ts) assemble `DatabaseModule` et les six ressources : `patients`, `measurements`, `thresholds`, `alerts`, `consents` et `caregivers`.
+[AppModule](src/app.module.ts) assemble `DatabaseModule` et les six ressources : `patients`, `measurements`, `thresholds`, `alerts`, `consents` et `caregivers`, ainsi que `auth-jwt` pour l’authentification.
 
 Un module relie ses composants et exporte son Service. Il ne contient ni traitement HTTP ni règle métier.
 
@@ -52,9 +52,10 @@ Dépendances métier actuellement déclarées :
 MeasurementsModule → AlertsModule → CaregiversModule
 MeasurementsModule ──────────────→ CaregiversModule
 ThresholdsModule   ──────────────→ CaregiversModule
+Patients, Measurements, Thresholds, Alerts, Consents ──→ AuthJwtModule
 ```
 
-`PatientsModule`, `ConsentsModule` et `CaregiversModule` n’importent aucun autre module métier.
+`PatientsModule` et `ConsentsModule` n’importent aucun autre module métier ; `CaregiversModule` n’importe aucun module.
 
 Éviter les dépendances circulaires. Les rôles métier des ressources sont décrits dans leurs [guides de contrat](../openapi/architecture-api.md#se-repérer).
 
@@ -127,7 +128,7 @@ Les migrations font évoluer le schéma ; le registre généré rend les Entitie
 [main.ts](src/main.ts) branche les contrôles communs pour les routes développées :
 
 ```text
-Entrée HTTP → ValidationPipe → Controller → Service → accès aux données
+Entrée HTTP → AuthJwtGuard → ValidationPipe → Controller → Service → accès aux données
 Retour du Service → Controller → contrôle JSON OpenAPI → client
 Exception → ProblemDetailsFilter → réponse application/problem+json
 ```
@@ -136,7 +137,7 @@ Exception → ProblemDetailsFilter → réponse application/problem+json
 - **Sorties :** [express-openapi-validator](README.md#validation-openapi-des-réponses) utilise le bundle ; il ne valide ni les requêtes ni la sécurité. Ses limites concernent notamment les headers, les `204/304`, les `5xx` et les schémas ouverts.
 - **Erreurs :** le [filtre global](README.md#erreurs-http) construit les réponses RFC 9457 et masque les détails internes au client.
 
-Ce flux ne garantit pas l’ordre des erreurs exigé par chaque opération. **La validation ne remplace pas l’authentification, les autorisations ou le consentement.** Leur raccordement est précisé dans le [README backend](README.md).
+Ce flux ne garantit pas l’ordre des erreurs exigé par chaque opération. **La validation ne remplace pas l’authentification, les autorisations ou le consentement.** `AuthJwtGuard` contrôle le jeton et le scope (`401`, `403`) ; le Service contrôle ensuite le droit sur l’objet (`404`). L’état du raccordement est dans le [README backend](README.md).
 
 ## Ajouter une fonctionnalité
 

@@ -33,3 +33,10 @@ Conflict:
     title: Conflit métier
     status: 409
     detail: Conflit métier. Exemple fictif sans donnée de santé.
+InternalServerError:
+  summary: Réponse d’erreur illustrative
+  value:
+    type: https://veillo.local/errors/internal-error
+    title: Erreur interne du serveur
+    status: 500
+    detail: Une erreur interne est survenue.

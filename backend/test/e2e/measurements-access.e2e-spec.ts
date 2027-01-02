@@ -3,8 +3,8 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { MeasurementsController } from '../../src/features/measurements/controllers/measurements.controller';
-import { MeasurementsAccessGuard } from '../../src/features/measurements/guards/measurements-access.guard';
 import { MeasurementsService } from '../../src/features/measurements/services/measurements.service';
+import { createRefusingAuthProviders } from './auth-jwt-test-providers';
 import { configureHttp } from '../../src/main';
 
 const PATIENT_ID = '22222222-2222-4222-8222-222222222222';
@@ -22,8 +22,8 @@ const batch = {
 };
 
 // Vrai Controller et vrai Guard, sans remplacement de la protection.
-// Pas de PostgreSQL ni de JWT : ces tests vérifient uniquement le refus par défaut.
-describe('Mesures — routes protégées avant le raccordement JWT', () => {
+// Pas de PostgreSQL ni de clé de signature : ces tests vérifient les refus du vrai Guard.
+describe('Mesures — routes protégées par le Guard JWT', () => {
   let app: INestApplication<App>;
   const service = {
     ingestBatch: jest.fn(),
@@ -33,10 +33,9 @@ describe('Mesures — routes protégées avant le raccordement JWT', () => {
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [MeasurementsController],
-      providers: [
+      providers: createRefusingAuthProviders().concat([
         { provide: MeasurementsService, useValue: service },
-        MeasurementsAccessGuard,
-      ],
+      ]),
     }).compile();
     app = moduleRef.createNestApplication();
     configureHttp(app);
@@ -80,7 +79,8 @@ describe('Mesures — routes protégées avant le raccordement JWT', () => {
       await send()
         .set('Authorization', 'Bearer non-verifie')
         .set('X-Caregiver-Id', '11111111-1111-4111-8111-111111111111')
-        .expect(401);
+        .expect(401)
+        .expect('WWW-Authenticate', 'Bearer error="invalid_token"');
       expect(service.ingestBatch).not.toHaveBeenCalled();
       expect(service.listPatientMeasurements).not.toHaveBeenCalled();
     });
@@ -89,7 +89,7 @@ describe('Mesures — routes protégées avant le raccordement JWT', () => {
   it('refuse l’accès avant de valider un lot invalide ou une pagination invalide', async () => {
     await request(app.getHttpServer())
       .post('/measurements')
-      .send({ ...batch, measurements: [] })
+      .send(Object.assign({}, batch, { measurements: [] }))
       .expect(401);
     await request(app.getHttpServer())
       .get(`/patients/${PATIENT_ID}/measurements?page=-1&size=0`)

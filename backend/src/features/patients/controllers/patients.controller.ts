@@ -1,14 +1,14 @@
 import { Controller, Get, Param, Query, Req, UseGuards } from '@nestjs/common';
 import { ListPatientsQueryDto } from '../dto/list-patients-query.dto';
 import type { PatientDto, PatientPageDto } from '../dto/patient-response.dto';
-import {
-  type AuthenticatedCaregiverRequest,
-  PatientsAccessGuard,
-} from '../guards/patients-access.guard';
+import { RequiredScope } from '../../auth-jwt/decorators/required-scope.decorator';
+import { AuthJwtGuard } from '../../auth-jwt/guards/auth-jwt.guard';
+import type { AuthenticatedCaregiverRequest } from '../../auth-jwt/interfaces/authenticated-request.interface';
 import { PatientsService } from '../services/patients.service';
 
 @Controller('patients')
-@UseGuards(PatientsAccessGuard)
+@UseGuards(AuthJwtGuard)
+@RequiredScope('soignant')
 export class PatientsController {
   constructor(private readonly patientsService: PatientsService) {}
 

@@ -11,6 +11,7 @@ describe('isValidRfc3339DateTime', () => {
     '2026-01-01T00:00:00.123Z',
     '2026-01-01T00:00:00.123456789012Z',
     '2024-02-29T00:00:00Z',
+    '0066-12-31T08:38:49.9+09:32',
   ])('accepte la date-heure valide %s', (value) => {
     expect(isValidRfc3339DateTime(value)).toBe(true);
   });
@@ -40,6 +41,7 @@ describe('isValidRfc3339DateTime', () => {
     ['30 février', '2026-02-30T00:00:00Z'],
     ['29 février d’une année non bissextile', '2026-02-29T00:00:00Z'],
     ['31 avril', '2026-04-31T00:00:00Z'],
+    ['année zéro', '0000-01-01T00:00:00Z'],
   ])(
     'refuse une valeur calendaire ou horaire hors limites : %s',
     (_label, value) => {

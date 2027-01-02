@@ -100,6 +100,16 @@ Codex a centralisé les tests dans `backend/test/`, adapté les imports, les con
 
 Les assertions et les règles métier sont conservées ; le contrôle PostgreSQL reste séparé des suites standards.
 
+### Authentification et autorisation (TP8)
+
+Claude Code, à la demande de Mehdy, a finalisé la feature `auth-jwt` : vérification des jetons, résolution de l’identité, raccordement du Guard aux routes métier, contrôle du patient de la montre à l’ingestion, tests unitaires et e2e, modèle de menaces et documentation.
+
+Ses agents ont rejoué des scénarios HTTP sur l’application démarrée avec un PostgreSQL jetable et relu le code.
+
+Il a ensuite écrit les tests d’intégration avec PostgreSQL réel (jetons de test, deux mondes fictifs, refus `401`, `403`, `404`), adapté les tests de contrat existants, le job Schemathesis et la CI, préparé les contrôles curl de `preuves/`, et corrigé la validation des dates RFC 3339 antérieures à l’an 100.
+
+**Part du travail sur le TP8 :** le code, les tests et la documentation listés ici ont été produits par l’IA ; les choix de conception et de sécurité ont été validés par Mehdy. Ces vérifications ne remplacent pas la relecture par l’équipe.
+
 ## Vérification et responsabilité
 
 Les réponses de l’IA peuvent contenir des erreurs. Nous les relisons et les vérifions, et nous ne retenons une proposition que si nous l’avons comprise.

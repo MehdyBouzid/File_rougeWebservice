@@ -21,6 +21,8 @@ collection:
         $ref: ../../common/components/responses/responses.yaml#/Unauthorized
       "403":
         $ref: ../../common/components/responses/responses.yaml#/Forbidden
+      "500":
+        $ref: ../../common/components/responses/responses.yaml#/InternalServerError
     parameters:
       - $ref: ../components/parameters/parameters.yaml#/patientFilter
       - $ref: ../components/parameters/parameters.yaml#/status
@@ -51,6 +53,8 @@ item:
         $ref: ../../common/components/responses/responses.yaml#/Forbidden
       "404":
         $ref: ../components/responses/responses.yaml#/AlertNotFound
+      "500":
+        $ref: ../../common/components/responses/responses.yaml#/InternalServerError
     parameters:
       - $ref: ../components/parameters/parameters.yaml#/alertId
   patch:
@@ -80,6 +84,8 @@ item:
         $ref: ../components/responses/responses.yaml#/AlertNotFound
       "409":
         $ref: ../components/responses/responses.yaml#/acknowledgeAlert409
+      "500":
+        $ref: ../../common/components/responses/responses.yaml#/InternalServerError
     parameters:
       - $ref: ../components/parameters/parameters.yaml#/alertId
     requestBody:

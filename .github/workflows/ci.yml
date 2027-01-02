@@ -11,6 +11,29 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_DB: veillo_test
+          POSTGRES_USER: veillo_ci
+          POSTGRES_PASSWORD: veillo_ci_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U veillo_ci -d veillo_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    # Base réservée aux tests d'intégration : la suite refuse un nom sans suffixe _test.
+    env:
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_NAME: veillo_test
+      DB_USER: veillo_ci
+      DB_PASSWORD: veillo_ci_test_password
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -31,11 +54,11 @@ jobs:
           npx --yes @redocly/cli bundle openapi/openapi.yaml -o openapi/openapi.bundle.yaml
           npx --yes @stoplight/spectral-cli lint openapi/openapi.bundle.yaml --ruleset openapi/.spectral.yaml
 
-      - name: Run unit, focused integration, e2e, and infrastructure tests
+      - name: Run unit, integration, e2e, and infrastructure tests
         working-directory: backend
         run: |
           npm run test:unit
-          npm run test:integration -- --runInBand --runTestsByPath test/integration/openapi-methods.int-spec.ts
+          npm run test:integration -- --runInBand
           npm run test:e2e
           npm run test:infrastructure
 
@@ -57,8 +80,12 @@ jobs:
           --health-retries 10
 
     env:
-      NODE_ENV: production
+      # development : l'émetteur de test sert son JWKS en HTTP local.
+      NODE_ENV: development
       PORT: 3000
+      AUTH_JWT_ISSUER: https://issuer.example.test
+      AUTH_JWT_AUDIENCE: veillo-api
+      AUTH_JWT_JWKS_URL: http://127.0.0.1:4000/.well-known/jwks.json
       DB_HOST: localhost
       DB_PORT: 5432
       DB_NAME: veillo_ci
@@ -87,19 +114,51 @@ jobs:
         working-directory: backend
         run: npm run build
 
+      - name: Apply database migrations
+        working-directory: backend
+        run: npm run migration:run
+
       - name: Start API and run Schemathesis
         working-directory: backend
         shell: bash
         run: |
+          node scripts/test-issuer.mjs > "$RUNNER_TEMP/issuer.log" 2>&1 &
+          issuer_pid=$!
           node dist/main.js > "$RUNNER_TEMP/backend.log" 2>&1 &
           api_pid=$!
-          trap 'kill "$api_pid" 2>/dev/null || true; wait "$api_pid" 2>/dev/null || true' EXIT
+          trap 'kill "$api_pid" "$issuer_pid" 2>/dev/null || true; wait "$api_pid" "$issuer_pid" 2>/dev/null || true' EXIT
 
+          curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 2 \
+            --output /dev/null "$AUTH_JWT_JWKS_URL"
           curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 2 \
             http://localhost:3000/health/live
 
-          docker run --rm --network host \
-            -v "$GITHUB_WORKSPACE:/specs:ro" \
-            ghcr.io/schemathesis/schemathesis:stable \
-            run /specs/openapi/openapi.bundle.yaml \
-            --url http://localhost:3000 --checks all
+          node scripts/seed-test-identities.mjs
+
+          # Consentement fictif pour que le soignant de développement atteigne son patient.
+          PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -c \
+            "INSERT INTO consentement (id_consentement, date_debut, id_patient, id_soignant) VALUES ('33333333-3333-4333-8333-333333333333', '2026-01-01', '22222222-2222-4222-8222-222222222222', '11111111-1111-4111-8111-111111111111')"
+
+          # Chaque opération est testée avec le jeton du scope qu'elle exige.
+          run_schemathesis() {
+            scope="$1"
+            shift
+            token="$(grep -oE "TEST TOKEN $scope: [A-Za-z0-9_.-]+" "$RUNNER_TEMP/issuer.log" | awk '{print $4}')"
+            if [ -z "$token" ]; then
+              echo "Jeton $scope absent de la sortie de l'émetteur de test."
+              return 1
+            fi
+            echo "::add-mask::$token"
+            docker run --rm --network host \
+              -v "$GITHUB_WORKSPACE:/specs:ro" \
+              ghcr.io/schemathesis/schemathesis:stable \
+              run /specs/openapi/openapi.bundle.yaml \
+              --url http://localhost:3000 --checks all \
+              --header "Authorization: Bearer $token" "$@"
+          }
+
+          status=0
+          run_schemathesis montre --include-operation-id ingestMeasurements || status=1
+          run_schemathesis patient --include-tag Consentements || status=1
+          run_schemathesis soignant --exclude-operation-id ingestMeasurements --exclude-tag Consentements || status=1
+          exit "$status"

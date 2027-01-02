@@ -2,7 +2,7 @@
 
 Un seuil définit les limites d’un type de mesure pour un patient. Le soignant consulte ces limites, les adapte ou désactive un seuil sans le supprimer.
 
-Les routes sont déclarées, mais fermées par défaut en `401` tant que JWT et le cache HTTP ne sont pas raccordés. Le Service implémente les règles métier ; les réponses conditionnelles ne sont pas encore opérationnelles.
+Les routes exigent un jeton `soignant`. Le Service implémente les règles métier et les réponses conditionnelles (ETag).
 
 Sources : [opérations seuils](paths/seuils.yaml), [schémas JSON](components/schemas/schemas.yaml) et [contrat du cache](../cache/cache-contract.md).
 
@@ -211,6 +211,6 @@ Les [décisions d’accès, de liste et d’historique](../../docs/design.md#seu
 
 **Ordre contractuel retenu** — `401 → 403 → 404 → 428 → 412 → 400 ou 409`. Le Service diffère la validation du corps du PATCH après le contrôle des préconditions.
 
-Le raccordement du cache reste nécessaire pour vérifier les échanges HTTP réels. Voir la [revue HTTP](../../docs/api-review.md#patch-patientspatientidseuilsseuilid).
+Voir la [revue HTTP](../../docs/api-review.md#patch-patientspatientidseuilsseuilid).
 
 Prism ne vérifie ni la comparaison des bornes, ni la persistance, ni les conflits.

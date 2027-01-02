@@ -59,6 +59,8 @@ components:
       $ref: ./common/components/responses/responses.yaml#/PatientNotFound
     AlertNotFound:
       $ref: ./alerts/components/responses/responses.yaml#/AlertNotFound
+    InternalServerError:
+      $ref: ./common/components/responses/responses.yaml#/InternalServerError
   headers:
     ETag:
       $ref: ./cache/components/headers/headers.yaml#/ETag
@@ -73,6 +75,8 @@ components:
       $ref: ./common/components/examples/examples.yaml#/NotFound
     Conflict:
       $ref: ./common/components/examples/examples.yaml#/Conflict
+    InternalServerError:
+      $ref: ./common/components/examples/examples.yaml#/InternalServerError
   securitySchemes:
     bearerAuth:
       $ref: ./auth-jwt/components/security.yaml#/bearerAuth

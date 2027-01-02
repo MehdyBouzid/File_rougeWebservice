@@ -342,9 +342,11 @@ Trois notions à distinguer :
 - **Autorisation :** vérifier ses permissions et ses droits sur les ressources demandées. Un scope précise les actions autorisées, pas les patients concernés.
 - **Consentement :** autorisation donnée par un patient à un soignant pour accéder à ses données.
 
-**Vérification du jeton, imposée par le TP S8** — l’API vérifie les jetons et n’en émet aucun. Il n’y a ni route d’émission ni route publique. Elle vérifie la signature avec la clé publique (JWKS), impose côté serveur l’algorithme asymétrique RS256 et refuse `none`.
+**Vérification du jeton, imposée par le TP S8** — l’API vérifie les jetons et n’en émet aucun. Il n’y a pas de route d’émission. Toutes les routes du contrat exigent un JWT ; la seule route publique est la sonde d’exploitation `GET /health/live`, hors contrat, qui ne reçoit aucun jeton et ne retourne aucune donnée métier. L’API vérifie la signature avec la clé publique (JWKS), impose côté serveur l’algorithme asymétrique RS256 et refuse `none`.
 
-Elle contrôle `exp`, `iss` et `aud`, et traduit toute erreur de vérification en `401` `application/problem+json`, jamais en `500`. L’identité (`sub`) et les droits viennent uniquement du jeton vérifié, jamais du corps ni d’un paramètre. Le backend contrôle ensuite le scope, les droits sur l’objet et le consentement à chaque accès concerné.
+Elle exige les claims `iss`, `aud`, `exp` et `sub` présents, `sub` non vide, et contrôle la valeur de `iss`, `aud` et `exp`. Toute exception de la vérification du jeton donne `401` `application/problem+json` avec `Bearer error="invalid_token"`, jamais `500` : jeton malformé, signature invalide, expiré, `iss` ou `aud` incorrect, `alg` `none` ou autre algorithme, claim manquant, `kid` inconnu, `scope` non conforme, et échec de récupération du JWKS (délai dépassé, réseau, réponse invalide). Les erreurs hors vérification du jeton donnent un `500` générique, sans `WWW-Authenticate` ni détail : panne PostgreSQL pendant la résolution de l’identité, route protégée sans `@RequiredScope`, identité incohérente en base. L’accès reste refusé dans tous les cas. L’identité (`sub`) et les droits viennent uniquement du jeton vérifié, jamais du corps ni d’un paramètre. Le backend contrôle ensuite le scope, les droits sur l’objet et le consentement à chaque accès concerné.
+
+**Configuration :** l’émetteur, l’audience et l’URL du JWKS viennent des variables `AUTH_JWT_ISSUER`, `AUTH_JWT_AUDIENCE` et `AUTH_JWT_JWKS_URL`, sans valeur par défaut. L’algorithme RS256 est imposé. L’URL du JWKS est en HTTPS lorsque `NODE_ENV=production` ; HTTP reste admis en développement et en test. L’émetteur et l’audience ne peuvent ni commencer ni finir par un espace.
 
 Codes d’accès retenus, selon les exigences du formateur :
 
@@ -360,9 +362,10 @@ L’identité d’authentification est séparée de l’identité métier. Une t
 - **Un seul émetteur JWT (hypothèse actuelle) :** `sub` suffit à identifier l’appelant parce que l’API n’accepte qu’un `iss`. Accepter un second émetteur imposerait de revoir cette clé.
 - **Trois types :** `MONTRE` et `PATIENT` désignent un patient, `SOIGNANT` désigne un soignant. Une montre est rattachée à un seul patient.
 - **Vérification à chaque requête :** après le jeton, l’API relit l’association en base. La supprimer coupe l’accès dès la requête suivante, même si le jeton n’a pas expiré.
-- **Droits :** le claim `scope` porte exactement une valeur parmi `montre`, `patient` et `soignant`. Sa cohérence avec le type enregistré en base est vérifiée à chaque requête.
+- **Droits :** le claim `scope` est une chaîne égale exactement à `montre`, `patient` ou `soignant` (convention OAuth). Une valeur multiple comme `montre patient` est refusée, non tronquée. Sa cohérence avec le type enregistré en base est vérifiée à chaque requête.
 - **Scope unique :** les trois types de clients ont des responsabilités distinctes et aucun flux métier actuel ne demande de cumuler plusieurs scopes. Ce choix respecte KISS, YAGNI et le moindre privilège.
-- **Refus :** `sub` sans association → `401` ; type incompatible avec le scope exigé par l’opération → `403`. Les contrôles d’objet et de consentement viennent ensuite.
+- **Ordre des contrôles :** jeton vérifié, lecture de l’association du `sub` en base, scope et type (`403`), puis contrôles d’objet et de consentement (`404`).
+- **Refus :** `sub` sans association → `401`, même si le scope est insuffisant. Claim `scope` absent, vide, multiple ou inconnu → `401` (le jeton ne respecte pas le contrat de l’API). `403` seulement pour un jeton bien formé dont le scope est insuffisant pour l’opération, ou dont le type d’identité en base est incompatible avec ce scope.
 - **Ingestion :** `patientId` désigne la cible. S’il diffère du patient associé à la montre → `404`.
 
 Aucune route ne gère ces associations. Écrire dans la table revient à accorder un accès.
@@ -372,18 +375,21 @@ Aucune route ne gère ces associations. Écrire dans la table revient à accorde
 | Situation | Statut | `WWW-Authenticate` |
 |---|---|---|
 | Aucun jeton Bearer | `401` | `Bearer` |
-| Jeton invalide, ou `sub` sans association | `401` | `Bearer error="invalid_token"` |
-| Scope insuffisant, ou type d’identité incompatible | `403` | `Bearer error="insufficient_scope"` |
+| Jeton invalide (claims obligatoires ou `scope` non conforme compris), JWKS inaccessible, ou `sub` sans association | `401` | `Bearer error="invalid_token"` |
+| Jeton bien formé : scope insuffisant, ou type d’identité incompatible | `403` | `Bearer error="insufficient_scope"` |
 | Objet inaccessible ou consentement absent | `404` | aucun |
+| Erreur interne hors vérification du jeton | `500` | aucun |
 
 Les erreurs ne révèlent ni la cause précise du rejet, ni le jeton, ni le `sub`, ni l’existence d’une identité ou d’un objet.
 
-### Évolutions prévues, non implémentées
+### Modèle de l’identité d’authentification (implémenté)
+
+L’état d’avancement (implémenté, testé, raccordé) est suivi dans le [README du backend](../backend/README.md#tp-s8--authentification-et-autorisation).
 
 - **MCD :** inchangé, il s’agit d’une donnée technique.
 - **MLD :** `identite_authentification (sub, type, #id_patient, #id_soignant)`, clé primaire `sub`.
-- **MPD :** `sub VARCHAR(255)`, `type VARCHAR(8) NOT NULL` limité à `MONTRE`, `PATIENT`, `SOIGNANT`, `id_patient UUID` et `id_soignant UUID` en clés étrangères. Une contrainte `CHECK` impose `id_patient` seul pour `MONTRE` et `PATIENT`, `id_soignant` seul pour `SOIGNANT`.
-- **Migrations :** une nouvelle migration crée la table et ses contraintes, sans modifier les tables existantes.
+- **MPD :** `sub VARCHAR(255)`, `type VARCHAR(8) NOT NULL`, `id_patient UUID` et `id_soignant UUID`. Contraintes : clé primaire `pk_identite_authentification` ; `chk_identite_authentification_type` limite `type` à `MONTRE`, `PATIENT`, `SOIGNANT` ; `chk_identite_authentification_cible` impose `id_patient` seul pour `MONTRE` et `PATIENT`, `id_soignant` seul pour `SOIGNANT` ; clés étrangères `fk_identite_authentification_patient` et `fk_identite_authentification_soignant` en `NO ACTION` ; index `idx_identite_authentification_patient` et `idx_identite_authentification_soignant`.
+- **Migration :** `1794929035075-CreateAuthIdentities` crée la table et ses contraintes, sans modifier les tables existantes. L’entité `AuthIdentity` est enregistrée dans le registre TypeORM (clé `auth-jwt`).
 
 ### Matrice rôles × actions
 

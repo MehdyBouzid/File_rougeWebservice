@@ -3,13 +3,13 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { PatientsController } from '../../src/features/patients/controllers/patients.controller';
-import { PatientsAccessGuard } from '../../src/features/patients/guards/patients-access.guard';
 import { PatientsService } from '../../src/features/patients/services/patients.service';
+import { createRefusingAuthProviders } from './auth-jwt-test-providers';
 import { configureHttp } from '../../src/main';
 
 // Vrai Controller et vrai Guard, sans remplacement de la protection.
-// Pas de PostgreSQL ni de JWT : ces tests vérifient uniquement le refus par défaut.
-describe('Patients — routes protégées avant le raccordement JWT', () => {
+// Pas de PostgreSQL ni de clé de signature : ces tests vérifient les refus du vrai Guard.
+describe('Patients — routes protégées par le Guard JWT', () => {
   let app: INestApplication<App>;
   const service = {
     listPatients: jest.fn(),
@@ -19,10 +19,9 @@ describe('Patients — routes protégées avant le raccordement JWT', () => {
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [PatientsController],
-      providers: [
+      providers: createRefusingAuthProviders().concat([
         { provide: PatientsService, useValue: service },
-        PatientsAccessGuard,
-      ],
+      ]),
     }).compile();
     app = moduleRef.createNestApplication();
     configureHttp(app);
@@ -59,7 +58,7 @@ describe('Patients — routes protégées avant le raccordement JWT', () => {
         .set('X-Caregiver-Id', '11111111-1111-4111-8111-111111111111')
         .query({ caregiverId: '11111111-1111-4111-8111-111111111111' })
         .expect(401)
-        .expect('WWW-Authenticate', 'Bearer');
+        .expect('WWW-Authenticate', 'Bearer error="invalid_token"');
       expect(service.listPatients).not.toHaveBeenCalled();
       expect(service.getPatient).not.toHaveBeenCalled();
     });

@@ -48,7 +48,7 @@ Références : [RFC 9110 — challenge d’authentification](https://www.rfc-edi
 
 ## Erreurs techniques et décisions ouvertes
 
-`405` avec `Allow`, `415` pour un média refusé et `500` pour une erreur interne ne sont pas encore déclarés par opération. Leur ajout reste à valider ; le code existant ne valide pas à lui seul une évolution du contrat.
+`405` avec `Allow` et `415` pour un média refusé ne sont pas encore déclarés par opération. Le `500` pour une erreur interne l’est désormais (composant `InternalServerError`). Leur ajout reste à valider ; le code existant ne valide pas à lui seul une évolution du contrat.
 
 `422` n’est pas nécessaire pour remplacer les validations décrites avec `400`. `429` dépendrait d’une limitation de débit, non décidée. `304`, `412` et `428` sont déclarés uniquement pour les seuils.
 
