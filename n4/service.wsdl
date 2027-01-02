@@ -1,0 +1,351 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions
+  xmlns="http://schemas.xmlsoap.org/wsdl/"
+  xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/"
+  xmlns:xs="http://www.w3.org/2001/XMLSchema"
+  xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+  xmlns:tns="urn:ch-sainte-victoire:gestion-lits"
+  name="ServiceGestionLits"
+  targetNamespace="urn:ch-sainte-victoire:gestion-lits">
+
+  <documentation>
+    Contrat WSDL 1.1 (document/literal) du service métier ServiceGestionLits
+    du Centre hospitalier CH Sainte-Victoire (650 lits, 2 sites).
+  </documentation>
+
+  <!-- 1. Types et schéma XSD -->
+  <types>
+    <xs:schema
+      targetNamespace="urn:ch-sainte-victoire:gestion-lits"
+      elementFormDefault="qualified">
+
+      <!-- Types simples finement typés -->
+      <xs:simpleType name="SiteType">
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="SITE_NORD"/>
+          <xs:enumeration value="SITE_SUD"/>
+        </xs:restriction>
+      </xs:simpleType>
+
+      <xs:simpleType name="ServiceCodeType">
+        <xs:restriction base="xs:string">
+          <xs:pattern value="[A-Z][A-Z0-9_]{1,29}"/>
+        </xs:restriction>
+      </xs:simpleType>
+
+      <xs:simpleType name="TypeLitType">
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="STANDARD"/>
+          <xs:enumeration value="SOINS_INTENSIFS"/>
+          <xs:enumeration value="PEDIATRIE"/>
+          <xs:enumeration value="ISOLEMENT"/>
+        </xs:restriction>
+      </xs:simpleType>
+
+      <xs:simpleType name="StatutLitType">
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="LIBRE"/>
+          <xs:enumeration value="RESERVE"/>
+          <xs:enumeration value="OCCUPE"/>
+          <xs:enumeration value="BIONETTOYAGE"/>
+        </xs:restriction>
+      </xs:simpleType>
+
+      <xs:simpleType name="StatutApresLiberationType">
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="LIBRE"/>
+          <xs:enumeration value="BIONETTOYAGE"/>
+        </xs:restriction>
+      </xs:simpleType>
+
+      <xs:simpleType name="MotifLiberationType">
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="ANNULATION_RESERVATION"/>
+          <xs:enumeration value="SORTIE_PATIENT"/>
+          <xs:enumeration value="TRANSFERT"/>
+        </xs:restriction>
+      </xs:simpleType>
+
+      <xs:simpleType name="IdLitType">
+        <xs:restriction base="xs:string">
+          <xs:pattern value="LIT-(NORD|SUD)-[A-Z0-9]{2,12}-[0-9]{3}"/>
+        </xs:restriction>
+      </xs:simpleType>
+
+      <xs:simpleType name="IppPatientType">
+        <xs:restriction base="xs:string">
+          <xs:pattern value="IPP-[0-9]{8}"/>
+        </xs:restriction>
+      </xs:simpleType>
+
+      <xs:simpleType name="IdReservationType">
+        <xs:restriction base="xs:string">
+          <xs:pattern value="RES-[0-9]{8}-[0-9]{4}"/>
+        </xs:restriction>
+      </xs:simpleType>
+
+      <xs:simpleType name="IdentifiantOperateurType">
+        <xs:restriction base="xs:string">
+          <xs:pattern value="(RPPS|MAT)-[0-9]{5,11}"/>
+        </xs:restriction>
+      </xs:simpleType>
+
+      <xs:simpleType name="ChambreType">
+        <xs:restriction base="xs:string">
+          <xs:pattern value="[A-Z0-9-]{2,12}"/>
+        </xs:restriction>
+      </xs:simpleType>
+
+      <xs:simpleType name="MotifTexteType">
+        <xs:restriction base="xs:string">
+          <xs:minLength value="3"/>
+          <xs:maxLength value="250"/>
+        </xs:restriction>
+      </xs:simpleType>
+
+      <xs:simpleType name="DureeValiditeMinutesType">
+        <xs:restriction base="xs:int">
+          <xs:minInclusive value="15"/>
+          <xs:maxInclusive value="180"/>
+        </xs:restriction>
+      </xs:simpleType>
+
+      <!-- Types complexes -->
+      <xs:complexType name="LitDisponibleType">
+        <xs:sequence>
+          <xs:element name="idLit" type="tns:IdLitType"/>
+          <xs:element name="site" type="tns:SiteType"/>
+          <xs:element name="serviceCode" type="tns:ServiceCodeType"/>
+          <xs:element name="chambre" type="tns:ChambreType"/>
+          <xs:element name="typeLit" type="tns:TypeLitType"/>
+          <xs:element name="statut" type="tns:StatutLitType"/>
+          <xs:element name="disponibleDepuis" type="xs:dateTime"/>
+        </xs:sequence>
+      </xs:complexType>
+
+      <xs:complexType name="ErreurMetierType">
+        <xs:sequence>
+          <xs:element name="code" type="xs:string"/>
+          <xs:element name="message" type="xs:string"/>
+          <xs:element name="champ" type="xs:string" minOccurs="0"/>
+          <xs:element name="valeurRecue" type="xs:string" minOccurs="0"/>
+        </xs:sequence>
+      </xs:complexType>
+
+      <!-- Opération 1 : ConsulterLitsDisponibles -->
+      <xs:element name="ConsulterLitsDisponiblesRequest">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="site" type="tns:SiteType" minOccurs="0"/>
+            <xs:element name="serviceCode" type="tns:ServiceCodeType" minOccurs="0"/>
+            <xs:element name="typeLit" type="tns:TypeLitType" minOccurs="0"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+
+      <xs:element name="ConsulterLitsDisponiblesResponse">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="horodatageConsultation" type="xs:dateTime"/>
+            <xs:element name="nombreTotalDisponibles" type="xs:int"/>
+            <xs:element name="lits" type="tns:LitDisponibleType" minOccurs="0" maxOccurs="unbounded"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+
+      <!-- Opération 2 : ReserverLit -->
+      <xs:element name="ReserverLitRequest">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="idLit" type="tns:IdLitType"/>
+            <xs:element name="ippPatient" type="tns:IppPatientType"/>
+            <xs:element name="serviceDemandeur" type="tns:ServiceCodeType"/>
+            <xs:element name="identifiantDemandeur" type="tns:IdentifiantOperateurType"/>
+            <xs:element name="motif" type="tns:MotifTexteType"/>
+            <xs:element name="dureeValiditeMinutes" type="tns:DureeValiditeMinutesType"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+
+      <xs:element name="ReserverLitResponse">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="idReservation" type="tns:IdReservationType"/>
+            <xs:element name="idLit" type="tns:IdLitType"/>
+            <xs:element name="ippPatient" type="tns:IppPatientType"/>
+            <xs:element name="statutLit" type="tns:StatutLitType"/>
+            <xs:element name="dateReservation" type="xs:dateTime"/>
+            <xs:element name="expireLe" type="xs:dateTime"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+
+      <!-- Opération 3 : LibererLit -->
+      <xs:element name="LibererLitRequest">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="idLit" type="tns:IdLitType"/>
+            <xs:element name="motifLiberation" type="tns:MotifLiberationType"/>
+            <xs:element name="identifiantOperateur" type="tns:IdentifiantOperateurType"/>
+            <xs:element name="bionettoyageRequis" type="xs:boolean"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+
+      <xs:element name="LibererLitResponse">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="idLit" type="tns:IdLitType"/>
+            <xs:element name="nouveauStatut" type="tns:StatutApresLiberationType"/>
+            <xs:element name="horodatageLiberation" type="xs:dateTime"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+
+      <!-- Éléments de fautes SOAP -->
+      <xs:element name="ServiceHospitalierInconnuFault" type="tns:ErreurMetierType"/>
+      <xs:element name="CritereRechercheInvalideFault" type="tns:ErreurMetierType"/>
+      <xs:element name="LitInexistantFault" type="tns:ErreurMetierType"/>
+      <xs:element name="LitIndisponibleFault" type="tns:ErreurMetierType"/>
+      <xs:element name="PatientInconnuFault" type="tns:ErreurMetierType"/>
+      <xs:element name="DureeReservationInvalideFault" type="tns:ErreurMetierType"/>
+      <xs:element name="TransitionStatutInvalideFault" type="tns:ErreurMetierType"/>
+    </xs:schema>
+  </types>
+
+  <!-- 2. Messages -->
+  <message name="ConsulterLitsDisponiblesInput">
+    <part name="parameters" element="tns:ConsulterLitsDisponiblesRequest"/>
+  </message>
+  <message name="ConsulterLitsDisponiblesOutput">
+    <part name="parameters" element="tns:ConsulterLitsDisponiblesResponse"/>
+  </message>
+
+  <message name="ReserverLitInput">
+    <part name="parameters" element="tns:ReserverLitRequest"/>
+  </message>
+  <message name="ReserverLitOutput">
+    <part name="parameters" element="tns:ReserverLitResponse"/>
+  </message>
+
+  <message name="LibererLitInput">
+    <part name="parameters" element="tns:LibererLitRequest"/>
+  </message>
+  <message name="LibererLitOutput">
+    <part name="parameters" element="tns:LibererLitResponse"/>
+  </message>
+
+  <message name="ServiceHospitalierInconnuFaultMessage">
+    <part name="fault" element="tns:ServiceHospitalierInconnuFault"/>
+  </message>
+  <message name="CritereRechercheInvalideFaultMessage">
+    <part name="fault" element="tns:CritereRechercheInvalideFault"/>
+  </message>
+  <message name="LitInexistantFaultMessage">
+    <part name="fault" element="tns:LitInexistantFault"/>
+  </message>
+  <message name="LitIndisponibleFaultMessage">
+    <part name="fault" element="tns:LitIndisponibleFault"/>
+  </message>
+  <message name="PatientInconnuFaultMessage">
+    <part name="fault" element="tns:PatientInconnuFault"/>
+  </message>
+  <message name="DureeReservationInvalideFaultMessage">
+    <part name="fault" element="tns:DureeReservationInvalideFault"/>
+  </message>
+  <message name="TransitionStatutInvalideFaultMessage">
+    <part name="fault" element="tns:TransitionStatutInvalideFault"/>
+  </message>
+
+  <!-- 3. PortType (opérations) -->
+  <portType name="GestionLitsPortType">
+    <operation name="ConsulterLitsDisponibles">
+      <input message="tns:ConsulterLitsDisponiblesInput"/>
+      <output message="tns:ConsulterLitsDisponiblesOutput"/>
+      <fault name="ServiceHospitalierInconnuFault" message="tns:ServiceHospitalierInconnuFaultMessage"/>
+      <fault name="CritereRechercheInvalideFault" message="tns:CritereRechercheInvalideFaultMessage"/>
+    </operation>
+
+    <operation name="ReserverLit">
+      <input message="tns:ReserverLitInput"/>
+      <output message="tns:ReserverLitOutput"/>
+      <fault name="LitInexistantFault" message="tns:LitInexistantFaultMessage"/>
+      <fault name="LitIndisponibleFault" message="tns:LitIndisponibleFaultMessage"/>
+      <fault name="PatientInconnuFault" message="tns:PatientInconnuFaultMessage"/>
+      <fault name="DureeReservationInvalideFault" message="tns:DureeReservationInvalideFaultMessage"/>
+    </operation>
+
+    <operation name="LibererLit">
+      <input message="tns:LibererLitInput"/>
+      <output message="tns:LibererLitOutput"/>
+      <fault name="LitInexistantFault" message="tns:LitInexistantFaultMessage"/>
+      <fault name="TransitionStatutInvalideFault" message="tns:TransitionStatutInvalideFaultMessage"/>
+    </operation>
+  </portType>
+
+  <!-- 4. Binding SOAP 1.1 document/literal -->
+  <binding name="GestionLitsSoapBinding" type="tns:GestionLitsPortType">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+
+    <operation name="ConsulterLitsDisponibles">
+      <soap:operation soapAction="urn:ch-sainte-victoire:gestion-lits/ConsulterLitsDisponibles"/>
+      <input>
+        <soap:body use="literal"/>
+      </input>
+      <output>
+        <soap:body use="literal"/>
+      </output>
+      <fault name="ServiceHospitalierInconnuFault">
+        <soap:fault name="ServiceHospitalierInconnuFault" use="literal"/>
+      </fault>
+      <fault name="CritereRechercheInvalideFault">
+        <soap:fault name="CritereRechercheInvalideFault" use="literal"/>
+      </fault>
+    </operation>
+
+    <operation name="ReserverLit">
+      <soap:operation soapAction="urn:ch-sainte-victoire:gestion-lits/ReserverLit"/>
+      <input>
+        <soap:body use="literal"/>
+      </input>
+      <output>
+        <soap:body use="literal"/>
+      </output>
+      <fault name="LitInexistantFault">
+        <soap:fault name="LitInexistantFault" use="literal"/>
+      </fault>
+      <fault name="LitIndisponibleFault">
+        <soap:fault name="LitIndisponibleFault" use="literal"/>
+      </fault>
+      <fault name="PatientInconnuFault">
+        <soap:fault name="PatientInconnuFault" use="literal"/>
+      </fault>
+      <fault name="DureeReservationInvalideFault">
+        <soap:fault name="DureeReservationInvalideFault" use="literal"/>
+      </fault>
+    </operation>
+
+    <operation name="LibererLit">
+      <soap:operation soapAction="urn:ch-sainte-victoire:gestion-lits/LibererLit"/>
+      <input>
+        <soap:body use="literal"/>
+      </input>
+      <output>
+        <soap:body use="literal"/>
+      </output>
+      <fault name="LitInexistantFault">
+        <soap:fault name="LitInexistantFault" use="literal"/>
+      </fault>
+      <fault name="TransitionStatutInvalideFault">
+        <soap:fault name="TransitionStatutInvalideFault" use="literal"/>
+      </fault>
+    </operation>
+  </binding>
+
+  <!-- 5. Service et endpoint -->
+  <service name="ServiceGestionLits">
+    <port name="GestionLitsPort" binding="tns:GestionLitsSoapBinding">
+      <soap:address location="http://localhost:8000/ws/gestion-lits"/>
+    </port>
+  </service>
+</definitions>

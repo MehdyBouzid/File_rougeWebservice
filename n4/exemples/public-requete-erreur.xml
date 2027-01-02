@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"
+               xmlns:num="http://www.dataaccess.com/webservicesserver/">
+  <soap:Body>
+    <num:NumberToWords>
+      <num:ubiNum>abc</num:ubiNum>
+    </num:NumberToWords>
+  </soap:Body>
+</soap:Envelope>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"
+               xmlns:tns="urn:ch-sainte-victoire:gestion-lits">
+  <soap:Body>
+    <tns:ConsulterLitsDisponiblesRequest>
+      <tns:site>SITE_NORD</tns:site>
+    </tns:ConsulterLitsDisponiblesRequest>
+  </soap:Body>
+</soap:Envelope>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"
+               xmlns:tns="urn:ch-sainte-victoire:gestion-lits">
+  <soap:Body>
+    <ReserverLitResponse xmlns="urn:ch-sainte-victoire:gestion-lits">
+      <idReservation>RES-20261213-0001</idReservation>
+      <idLit>LIT-NORD-MED-101</idLit>
+      <ippPatient>IPP-00482915</ippPatient>
+      <statutLit>RESERVE</statutLit>
+      <dateReservation>2026-12-13T12:57:42.193Z</dateReservation>
+      <expireLe>2026-12-13T13:57:42.193Z</expireLe>
+    </ReserverLitResponse>
+  </soap:Body>
+</soap:Envelope>

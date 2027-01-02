@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"
+               xmlns:tns="urn:ch-sainte-victoire:gestion-lits">
+  <soap:Body>
+    <tns:ReserverLitRequest>
+      <tns:idLit>LIT-NORD-MED-101</tns:idLit>
+      <tns:ippPatient>ABC-INVALIDE</tns:ippPatient>
+      <tns:serviceDemandeur>URGENCES</tns:serviceDemandeur>
+      <tns:identifiantDemandeur>RPPS-10100458912</tns:identifiantDemandeur>
+      <tns:motif>Test faute entree invalide</tns:motif>
+      <tns:dureeValiditeMinutes>60</tns:dureeValiditeMinutes>
+    </tns:ReserverLitRequest>
+  </soap:Body>
+</soap:Envelope>
