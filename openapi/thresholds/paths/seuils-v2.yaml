@@ -20,6 +20,8 @@ collection:
         $ref: ../../common/components/responses/responses.yaml#/Forbidden
       "404":
         $ref: ../../common/components/responses/responses.yaml#/PatientNotFound
+      "500":
+        $ref: ../../common/components/responses/responses.yaml#/InternalServerError
     parameters:
       - $ref: ../../common/components/parameters/parameters.yaml#/patientId
   post:
@@ -50,6 +52,8 @@ collection:
         $ref: ../../common/components/responses/responses.yaml#/PatientNotFound
       "409":
         $ref: ../components/responses/responses.yaml#/createPatientThreshold409
+      "500":
+        $ref: ../../common/components/responses/responses.yaml#/InternalServerError
     parameters:
       - $ref: ../../common/components/parameters/parameters.yaml#/patientId
     requestBody:
@@ -87,6 +91,8 @@ item:
         $ref: ../../common/components/responses/responses.yaml#/Forbidden
       "404":
         $ref: ../components/responses/responses.yaml#/ThresholdNotFound
+      "500":
+        $ref: ../../common/components/responses/responses.yaml#/InternalServerError
     parameters:
       - $ref: ../../common/components/parameters/parameters.yaml#/patientId
       - $ref: ../components/parameters/parameters.yaml#/seuilId
@@ -126,6 +132,8 @@ item:
         $ref: ../../cache/components/responses/responses.yaml#/PreconditionFailed
       "428":
         $ref: ../../cache/components/responses/responses.yaml#/PreconditionRequired
+      "500":
+        $ref: ../../common/components/responses/responses.yaml#/InternalServerError
     parameters:
       - $ref: ../../common/components/parameters/parameters.yaml#/patientId
       - $ref: ../components/parameters/parameters.yaml#/seuilId

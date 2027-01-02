@@ -53,11 +53,7 @@ export function patientsAccessibleTo(
   caregiverId: string,
   now?: Date,
 ): FindOptionsWhere<Patient> {
-  let referenceDate = new Date();
-  if (now !== undefined) {
-    referenceDate = now;
-  }
-  const consentFilter = activeConsent(referenceDate);
+  const consentFilter = activeConsent(now);
   consentFilter.idSoignant = caregiverId;
   return {
     suivis: { idSoignant: caregiverId },

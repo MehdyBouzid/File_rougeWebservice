@@ -5,6 +5,8 @@ import { getConsentState } from '../consent-validity';
 import { ConsentDto, type ConsentListDto } from '../dto/consent-response.dto';
 import { ConsentsRepository } from '../repositories/consents.repository';
 
+const CONSENT_NOT_FOUND = 'Consentement introuvable.';
+
 @Injectable()
 export class ConsentsService {
   constructor(
@@ -17,7 +19,9 @@ export class ConsentsService {
    * identifiant invalide donne une liste vide.
    */
   async listMyConsents(patientId: string): Promise<ConsentListDto> {
-    if (!isUuid(patientId)) return { items: [] };
+    if (!isUuid(patientId)) {
+      return { items: [] };
+    }
 
     const consents = await this.consentsRepository.listForPatient(patientId);
     const now = new Date();
@@ -35,7 +39,7 @@ export class ConsentsService {
    */
   async withdrawConsent(patientId: string, consentId: string): Promise<void> {
     if (!isUuid(patientId) || !isUuid(consentId)) {
-      throw new NotFoundException('Consentement introuvable.');
+      throw new NotFoundException(CONSENT_NOT_FOUND);
     }
 
     // Le verrou évite que deux retraits concurrents remplacent la première date enregistrée.
@@ -45,10 +49,14 @@ export class ConsentsService {
         consentId,
         patientId,
       );
-      if (!consent) throw new NotFoundException('Consentement introuvable.');
+      if (!consent) {
+        throw new NotFoundException(CONSENT_NOT_FOUND);
+      }
 
       const now = new Date();
-      if (consent.dateFin !== null && consent.dateFin <= now) return;
+      if (consent.dateFin !== null && consent.dateFin <= now) {
+        return;
+      }
 
       await this.consentsRepository.recordWithdrawal(
         manager,

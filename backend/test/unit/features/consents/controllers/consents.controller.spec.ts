@@ -1,11 +1,9 @@
 import { NotFoundException } from '@nestjs/common';
 import { HTTP_CODE_METADATA } from '@nestjs/common/constants';
 import { Test } from '@nestjs/testing';
+import { AuthJwtGuard } from '../../../../../src/features/auth-jwt/guards/auth-jwt.guard';
 import { ConsentsController } from '../../../../../src/features/consents/controllers/consents.controller';
-import {
-  ConsentsAccessGuard,
-  type AuthenticatedPatientRequest,
-} from '../../../../../src/features/consents/guards/consents-access.guard';
+import type { AuthenticatedPatientRequest } from '../../../../../src/features/auth-jwt/interfaces/authenticated-request.interface';
 import { ConsentsService } from '../../../../../src/features/consents/services/consents.service';
 
 describe('ConsentsController — délégation au Service', () => {
@@ -21,11 +19,11 @@ describe('ConsentsController — délégation au Service', () => {
     jest.resetAllMocks();
     const moduleRef = await Test.createTestingModule({
       controllers: [ConsentsController],
-      providers: [
-        { provide: ConsentsService, useValue: service },
-        ConsentsAccessGuard,
-      ],
-    }).compile();
+      providers: [{ provide: ConsentsService, useValue: service }],
+    })
+      .overrideGuard(AuthJwtGuard)
+      .useValue({ canActivate: jest.fn().mockReturnValue(true) })
+      .compile();
     controller = moduleRef.get(ConsentsController);
   });
 

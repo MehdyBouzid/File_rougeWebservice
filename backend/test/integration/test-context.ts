@@ -1,37 +1,41 @@
-import { INestApplication, Module } from '@nestjs/common';
+import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { afterEach, beforeEach } from '@jest/globals';
 import request from 'supertest';
 import { Server } from 'node:http';
-import { buildApp } from '../../src/app.factory';
+import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
-import { DatabaseModule } from '../../src/persistence/database.module';
-
-@Module({})
-class TestDatabaseModule {}
+import { AUTH_JWT_KEY_RESOLVER } from '../../src/features/auth-jwt/constants/auth-jwt.tokens';
+import { configureHttp } from '../../src/main';
+import { assertTestDatabase, resetTestDatabase } from './test-database';
+import { createTestKeyResolver } from './test-tokens';
 
 export type IntegrationTestContext = {
   app: INestApplication<Server>;
   http: ReturnType<typeof request>;
+  dataSource: DataSource;
   close: () => Promise<void>;
 };
 
+// Application réelle sur une base PostgreSQL de test ; seule la source des clés JWT est remplacée.
 async function createIntegrationTestContext(): Promise<IntegrationTestContext> {
-  const app = await buildApp(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-    })
-      .overrideModule(DatabaseModule)
-      .useModule(TestDatabaseModule)
-      .compile();
-
-    return moduleRef.createNestApplication<Server>();
-  });
+  assertTestDatabase(process.env.DB_NAME);
+  const moduleRef = await Test.createTestingModule({
+    imports: [AppModule],
+  })
+    .overrideProvider(AUTH_JWT_KEY_RESOLVER)
+    .useValue(await createTestKeyResolver())
+    .compile();
+  const app = moduleRef.createNestApplication<INestApplication<Server>>();
+  configureHttp(app);
   await app.init();
+  const dataSource = app.get(DataSource);
+  await resetTestDatabase(dataSource);
 
   return {
     app,
     http: request(app.getHttpServer()),
+    dataSource,
     close: () => app.close(),
   };
 }

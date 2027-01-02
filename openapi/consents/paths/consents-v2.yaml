@@ -17,6 +17,8 @@ collection:
         $ref: ../../common/components/responses/responses.yaml#/Unauthorized
       "403":
         $ref: ../../common/components/responses/responses.yaml#/Forbidden
+      "500":
+        $ref: ../../common/components/responses/responses.yaml#/InternalServerError
 item:
   delete:
     tags:
@@ -40,5 +42,7 @@ item:
         $ref: ../../common/components/responses/responses.yaml#/Forbidden
       "404":
         $ref: ../components/responses/responses.yaml#/withdrawConsent404
+      "500":
+        $ref: ../../common/components/responses/responses.yaml#/InternalServerError
     parameters:
       - $ref: ../components/parameters/parameters.yaml#/consentId

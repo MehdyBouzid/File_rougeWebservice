@@ -38,7 +38,7 @@ rules:
   error-responses-use-problem-json:
     description: Les réponses d’erreur documentées utilisent application/problem+json.
     severity: error
-    given: "$..responses['400','401','403','404','409','412','428']"
+    given: "$..responses['400','401','403','404','409','412','428','500']"
     then:
       function: schema
       functionOptions:

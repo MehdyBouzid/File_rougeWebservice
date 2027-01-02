@@ -13,7 +13,6 @@ import { PatientsRepository } from '../repositories/patients.repository';
 const PATIENT_NOT_FOUND = 'Patient introuvable.';
 
 // Identité fournie par l’authentification, jamais par un paramètre client.
-// Le Guard ferme les routes jusqu’au raccordement de JWT.
 @Injectable()
 export class PatientsService {
   constructor(private readonly patientsRepository: PatientsRepository) {}

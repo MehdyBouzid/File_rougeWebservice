@@ -21,6 +21,8 @@ collection:
         $ref: ../../common/components/responses/responses.yaml#/Unauthorized
       "403":
         $ref: ../../common/components/responses/responses.yaml#/Forbidden
+      "500":
+        $ref: ../../common/components/responses/responses.yaml#/InternalServerError
     parameters:
       - $ref: ../../common/components/parameters/parameters.yaml#/page
       - $ref: ../../common/components/parameters/parameters.yaml#/size
@@ -46,5 +48,7 @@ item:
         $ref: ../../common/components/responses/responses.yaml#/Forbidden
       "404":
         $ref: ../../common/components/responses/responses.yaml#/PatientNotFound
+      "500":
+        $ref: ../../common/components/responses/responses.yaml#/InternalServerError
     parameters:
       - $ref: ../../common/components/parameters/parameters.yaml#/patientId

@@ -35,7 +35,7 @@ paths:
       tags:
         - Mesures
       operationId: ingestMeasurements
-      deprecated: true
+      deprecated: false
       summary: Enregistrer les mesures envoyées par les montres connectées pour assurer le suivi des patients.
       description: |
         Le simulateur transmet un lot pour le patient indiqué par patientId. Scope montre requis (403 sinon).
@@ -61,6 +61,8 @@ paths:
           $ref: '#/components/responses/PatientNotFound'
         '409':
           $ref: '#/components/responses/ingestMeasurements409'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       requestBody:
         required: true
         content:
@@ -75,7 +77,7 @@ paths:
       tags:
         - Mesures
       operationId: listPatientMeasurements
-      deprecated: true
+      deprecated: false
       summary: Récupérer les mesures d’un patient sur une période donnée pour suivre leur évolution.
       description: Scope soignant requis (403 sinon). Le patient doit exister, être suivi par le soignant et avoir donné un consentement valide ; sinon 404, sans distinguer les cas (BOLA).
       x-caller: soignant
@@ -93,6 +95,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/PatientNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       parameters:
         - $ref: '#/components/parameters/patientId'
         - $ref: '#/components/parameters/startDate'
@@ -104,7 +108,7 @@ paths:
       tags:
         - Patients
       operationId: listPatients
-      deprecated: true
+      deprecated: false
       summary: Afficher les patients suivis par le soignant connecté.
       description: Scope soignant requis (403 sinon). La collection ne contient que les patients accessibles au soignant connecté ; un patient non suivi n’apparaît jamais. Un consentement actif du patient envers ce soignant est requis ; les patients sans consentement actif sont exclus avant pagination et comptage.
       x-caller: soignant
@@ -120,6 +124,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       parameters:
         - $ref: '#/components/parameters/page'
         - $ref: '#/components/parameters/size'
@@ -128,7 +134,7 @@ paths:
       tags:
         - Patients
       operationId: getPatient
-      deprecated: true
+      deprecated: false
       summary: Consulter les informations d’un patient suivi.
       description: Scope soignant requis (403 sinon). Le patient doit exister et être suivi par le soignant ; sinon 404, sans distinguer les deux cas (BOLA). Un consentement actif du patient envers ce soignant est requis ; son absence, son expiration ou son retrait renvoie aussi 404.
       x-caller: soignant
@@ -144,6 +150,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/PatientNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       parameters:
         - $ref: '#/components/parameters/patientId'
   /alerts:
@@ -151,7 +159,7 @@ paths:
       tags:
         - Alertes
       operationId: listAlerts
-      deprecated: true
+      deprecated: false
       summary: Afficher les alertes des patients suivis, qu’elles soient actives ou déjà traitées.
       description: Scope soignant requis (403 sinon). La collection ne contient que les alertes accessibles au soignant connecté, quels que soient les filtres, car un filtre patientId sur un patient inexistant ou non accessible donne une liste vide en 200, jamais 403 ni 404. Le suivi du patient et un consentement actif sont requis ; les alertes qui ne remplissent pas ces conditions sont exclues.
       x-caller: soignant
@@ -167,6 +175,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       parameters:
         - $ref: '#/components/parameters/patientFilter'
         - $ref: '#/components/parameters/status'
@@ -179,7 +189,7 @@ paths:
       tags:
         - Alertes
       operationId: getAlert
-      deprecated: true
+      deprecated: false
       summary: Consulter les détails d’une alerte pour identifier le patient concerné et la mesure qui l’a déclenchée.
       description: Scope soignant requis (403 sinon). L’alerte doit exister, concerner un patient suivi par le soignant et être couverte par un consentement valide ; sinon 404, sans distinguer les cas (BOLA).
       x-caller: soignant
@@ -195,13 +205,15 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/AlertNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       parameters:
         - $ref: '#/components/parameters/alertId'
     patch:
       tags:
         - Alertes
       operationId: acknowledgeAlert
-      deprecated: true
+      deprecated: false
       summary: Marquer une alerte comme traitée après sa prise en charge par le soignant.
       description: Seule la transition ACTIVE vers TRAITEE est prévue, sans réactivation. Les alertes traitées sont conservées dans l’historique. Scope soignant requis (403 sinon). L’alerte doit exister, concerner un patient suivi et être couverte par un consentement actif ; sinon 404 (BOLA, en écriture comme en lecture).
       x-caller: soignant
@@ -222,6 +234,8 @@ paths:
           $ref: '#/components/responses/AlertNotFound'
         '409':
           $ref: '#/components/responses/acknowledgeAlert409'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       parameters:
         - $ref: '#/components/parameters/alertId'
       requestBody:
@@ -238,7 +252,7 @@ paths:
       tags:
         - Consentements
       operationId: listMyConsents
-      deprecated: true
+      deprecated: false
       summary: Consulter les consentements donnés par le patient connecté.
       description: Scope patient requis (403 sinon). Les consentements sont ceux du patient identifié par son authentification ; la collection ne contient jamais ceux d’un autre patient.
       x-caller: patient
@@ -252,12 +266,14 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /patients/me/consents/{consentId}:
     delete:
       tags:
         - Consentements
       operationId: withdrawConsent
-      deprecated: true
+      deprecated: false
       summary: Retirer un consentement précédemment donné pour mettre fin aux accès concernés.
       description: |
         Le retrait conserve le consentement, sa trace et l’historique des données ; il empêche les accès futurs concernés.
@@ -276,6 +292,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/withdrawConsent404'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       parameters:
         - $ref: '#/components/parameters/consentId'
   /patients/{patientId}/seuils:
@@ -283,7 +301,7 @@ paths:
       tags:
         - Seuils
       operationId: listPatientThresholds
-      deprecated: true
+      deprecated: false
       summary: Consulter les seuils configurés pour surveiller les mesures d’un patient.
       description: |
         Scope soignant requis (403 sinon).
@@ -301,13 +319,15 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/PatientNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       parameters:
         - $ref: '#/components/parameters/patientId'
     post:
       tags:
         - Seuils
       operationId: createPatientThreshold
-      deprecated: true
+      deprecated: false
       summary: Créer un seuil définissant les limites qui déclenchent des alertes pour les mesures d’un patient.
       description: |
         Un seul seuil actif est autorisé par patient et type de mesure ; le nouveau seuil est actif.
@@ -331,6 +351,8 @@ paths:
           $ref: '#/components/responses/PatientNotFound'
         '409':
           $ref: '#/components/responses/createPatientThreshold409'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       parameters:
         - $ref: '#/components/parameters/patientId'
       requestBody:
@@ -347,7 +369,7 @@ paths:
       tags:
         - Seuils
       operationId: getPatientThreshold
-      deprecated: true
+      deprecated: false
       summary: Consulter un seuil d’un patient et obtenir son ETag pour une modification conditionnelle.
       description: |
         Scope soignant requis (403 sinon).
@@ -369,6 +391,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/ThresholdNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       parameters:
         - $ref: '#/components/parameters/patientId'
         - $ref: '#/components/parameters/seuilId'
@@ -377,7 +401,7 @@ paths:
       tags:
         - Seuils
       operationId: updatePatientThreshold
-      deprecated: true
+      deprecated: false
       summary: Adapter les valeurs d’un seuil ou l’activer ou le désactiver pour ajuster la surveillance du patient.
       description: |
         Un seul seuil actif est autorisé par patient et type de mesure. La désactivation conserve le seuil.
@@ -408,6 +432,8 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         '428':
           $ref: '#/components/responses/PreconditionRequired'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
       parameters:
         - $ref: '#/components/parameters/patientId'
         - $ref: '#/components/parameters/seuilId'
@@ -427,8 +453,9 @@ components:
       description: |
         Authentification absente ou invalide : aucun appelant authentifié ne peut être établi.
         Couvre l’en-tête Bearer absent et le jeton malformé, non signé, signé par une autre clé, expiré ou destiné à un autre émetteur ou à une autre audience.
-        Un jeton valide dont le sub n’est associé à aucune identité donne aussi 401.
-        Toute erreur de vérification donne 401, jamais 500.
+        Couvre aussi un jeton sans claim obligatoire (iss, aud, exp, sub non vide) ou dont le claim scope est absent, vide, multiple ou inconnu.
+        Un jeton valide dont le sub n’est associé à aucune identité donne aussi 401, même si son scope est insuffisant.
+        Toute exception de vérification du jeton (y compris l’échec de récupération du JWKS) donne 401 ; une erreur interne hors vérification du jeton donne 500 (voir InternalServerError).
       content:
         application/problem+json:
           schema:
@@ -452,7 +479,7 @@ components:
               value: Bearer error="invalid_token"
     Forbidden:
       description: |
-        Appelant authentifié dont le scope ne permet pas l’opération (BFLA) : par exemple un jeton de montre ou de patient sur une opération réservée aux soignants, ou un type d’identité incompatible avec le scope exigé.
+        Jeton bien formé (un seul scope connu) dont l’appelant est associé en base mais dont le scope ne permet pas l’opération (BFLA) : par exemple un jeton de montre ou de patient sur une opération réservée aux soignants, ou un type d’identité incompatible avec le scope exigé.
         Ce code ne traduit jamais l’appartenance d’un objet : un objet hors du périmètre de l’appelant renvoie 404.
       content:
         application/problem+json:
@@ -492,6 +519,17 @@ components:
           examples:
             erreur:
               $ref: '#/components/examples/NotFound'
+    InternalServerError:
+      description: |
+        Erreur interne hors vérification du jeton : par exemple panne de la base de données pendant la résolution de l’identité, route protégée sans scope déclaré ou identité enregistrée incohérente.
+        Le corps est générique et n’expose aucun détail interne. La réponse ne porte pas d’en-tête WWW-Authenticate : aucun défaut d’authentification n’est en cause.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            erreur:
+              $ref: '#/components/examples/InternalServerError'
     ingestMeasurements201:
       description: Le lot a été validé et enregistré avec toutes ses mesures dans une transaction.
       content:
@@ -801,6 +839,13 @@ components:
         title: Conflit métier
         status: 409
         detail: Conflit métier. Exemple fictif sans donnée de santé.
+    InternalServerError:
+      summary: Réponse d’erreur illustrative
+      value:
+        type: https://veillo.local/errors/internal-error
+        title: Erreur interne du serveur
+        status: 500
+        detail: Une erreur interne est survenue.
     ingestMeasurementsRequest:
       value:
         patientId: 22222222-2222-4222-8222-222222222222
@@ -878,12 +923,13 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: |
-        Resource Server : toutes les routes exigent un JWT ; l’API n’en émet aucun.
-        Signature RS256 imposée côté serveur et vérifiée via JWKS ; claims exp, iss, aud (cette API) et sub contrôlés.
-        Un seul scope par jeton : montre, patient ou soignant.
+        Resource Server : toutes les routes du contrat exigent un JWT ; l’API n’en émet aucun. La seule route publique est la sonde d’exploitation GET /health/live, hors contrat, sans donnée métier.
+        Signature RS256 imposée côté serveur et vérifiée via JWKS ; claims iss, aud (cette API), exp et sub exigés présents, sub non vide.
+        Le claim scope est une chaîne égale à montre, patient ou soignant ; absent, vide, multiple ou inconnu, il rend le jeton invalide (401).
         L’identité métier est résolue en base à chaque requête à partir de sub.
+        Ordre des contrôles : jeton, association du sub, scope et type (403), puis objet et consentement (404).
         Le scope autorise une opération, pas l’accès à un objet : les contrôles d’objet et de consentement suivent.
-        Refus : 401 (authentification), 403 (scope ou type d’identité), 404 (objet inexistant ou hors périmètre).
+        Refus : 401 (authentification, y compris sub sans association), 403 (jeton bien formé dont le scope ou le type d’identité ne permet pas l’opération), 404 (objet inexistant ou hors périmètre).
         Les erreurs ne révèlent ni la cause du refus, ni le sub, ni l’existence d’une identité ou d’un objet.
         Fournisseur et flux OAuth à valider.
   parameters:

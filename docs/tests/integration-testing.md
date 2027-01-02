@@ -10,6 +10,8 @@ Dans Veillo, les futurs tests d’intégration métier doivent relier les requê
 
 Six fichiers préparent les scénarios. Ils contiennent uniquement des commentaires et des `it.todo`, sans application de test ni accès à la base.
 
+Deux suites s’exécutent déjà sur PostgreSQL réel : [api-contract.int-spec.ts](../../backend/test/integration/api-contract.int-spec.ts) (statuts et formats) et [security.int-spec.ts](../../backend/test/integration/security.int-spec.ts) (authentification, scopes, BOLA, consentement).
+
 **Patients** — Liste et détail des patients.
 
 - Tests — [patients.int-spec.ts](../../backend/test/integration/patients.int-spec.ts)
@@ -35,7 +37,7 @@ Six fichiers préparent les scénarios. Ils contiennent uniquement des commentai
 - Tests — [consents.int-spec.ts](../../backend/test/integration/consents.int-spec.ts)
 - Références — [Consentements](../../openapi/consents/consents-contract.md)
 
-Les treize routes métier sont codées, mais fermées en `401` par un Guard tant que l’authentification (TP8) n’est pas raccordée. Les scénarios `it.todo` ne sont donc pas encore exécutables de bout en bout.
+Les treize routes métier sont codées. Toutes exigent un jeton (TP8). Les scénarios `it.todo` restent à écrire.
 
 Le cache HTTP et les ETag des Seuils sont implémentés ; les JSON encore ouverts et le périmètre du consentement restent à finaliser avant de valider les scénarios concernés. L’en-tête de chaque fichier signale des points ouverts à ne pas figer dans les assertions. Les TODO ne constituent pas des tests réussis.
 
@@ -69,7 +71,7 @@ Pour une erreur, vérifier `application/problem+json`, les propriétés obligato
 
 Vérifier aussi les headers exigés par l’opération. Le validateur de réponses ne les garantit pas tous ; voir ses [limites](../../backend/README.md#validation-openapi-des-réponses).
 
-Le suivi et le consentement sont contrôlés par les Services ; le JWT et les scopes ne sont pas raccordés (TP8).
+Le suivi et le consentement sont contrôlés par les Services ; le Guard JWT contrôle le jeton et le scope (TP8).
 
 Tester ces derniers lorsqu’ils le seront, et ne pas considérer leur absence actuelle comme un succès de sécurité. Signaler les écarts au contrat au lieu d’assouplir les assertions pour obtenir un résultat vert.
 
@@ -77,37 +79,35 @@ Tester ces derniers lorsqu’ils le seront, et ne pas considérer leur absence a
 
 **Utiliser une base PostgreSQL réservée aux tests, avec des données fictives.** Le Compose habituel cible la base de développement ; il ne fournit pas encore l’environnement isolé des tests métier.
 
-Le développeur devra préparer le parcours suivant :
+Le parcours est en place pour les suites avec base :
 
 ```text
-Vérifier la base cible → appliquer les migrations validées
-→ préparer les données fictives → exécuter le cas → nettoyer les données de test
+refuser un DB_NAME sans suffixe _test → appliquer les migrations
+→ vider les tables → recréer deux mondes fictifs A et B → exécuter le cas
 ```
 
-- Vérifier la connexion et l’identité de la base avant toute écriture ou réinitialisation. Refuser de continuer si la cible n’est pas explicitement réservée aux tests.
-- Préparer un état connu pour chaque cas : patient, relations et données nécessaires, sans dépendre de l’ordre des tests.
-- Nettoyer uniquement les données de la base de test, en respectant les clés étrangères, puis restaurer les données de départ du cas suivant.
-- Fermer l’application et les connexions après la suite, même en cas d’échec.
-
-La méthode de nettoyage reste à implémenter. Un rollback ne suffit que si toutes les écritures du cas utilisent la même transaction ; une requête HTTP peut utiliser une autre connexion.
+Voir [test-context.ts](../../backend/test/integration/test-context.ts), [test-database.ts](../../backend/test/integration/test-database.ts) et [test-tokens.ts](../../backend/test/integration/test-tokens.ts) (paire RS256 générée au démarrage, clé publique fournie à l’API comme JWKS). Les suites partagent la base : Jest les exécute une par une.
 
 Ne jamais réinitialiser la base de développement ni supprimer ses volumes pour tester. Le mode séquentiel réduit les conflits entre suites, mais ne remplace pas l’isolation.
 
 ## Exécuter les tests
 
-Suivre les [commandes de test](test-commands.md#lancer-les-suites-jest) pour lancer l’intégration et [vérifier les fichiers découverts](test-commands.md#vérifier-la-découverte-et-les-résultats).
+Démarrer un PostgreSQL jetable, distinct de la base de développement, puis lancer la suite depuis la racine :
 
-Ces commandes ne configurent pas de base de test. Pour les futurs scénarios métier, préparer d’abord la connexion isolée et les données décrites ci-dessus.
+```bash
+docker run -d --rm --name veillo-pg-test -e POSTGRES_USER=veillo_test \
+  -e POSTGRES_PASSWORD=mot_de_passe_jetable -e POSTGRES_DB=veillo_test \
+  -p 127.0.0.1:55499:5432 postgres:17-bookworm
+DB_HOST=127.0.0.1 DB_PORT=55499 DB_USER=veillo_test DB_PASSWORD=mot_de_passe_jetable \
+  DB_NAME=veillo_test npm --prefix backend run test:integration
+docker stop veillo-pg-test
+```
 
-Un test technique réussi ne prouve pas le fonctionnement avec PostgreSQL réel.
+La CI fournit la même base dans le job `test`. Voir aussi les [commandes de test](test-commands.md#lancer-les-suites-jest).
 
 ## Ce qui reste à implémenter
 
-- Le démarrage de l’application de test avec PostgreSQL isolé, les migrations et les données fictives.
-- La réinitialisation fiable entre les cas et la protection contre une mauvaise base cible.
-- Les cas nominaux et négatifs des endpoints, puis les contrôles d’accès lorsqu’ils seront disponibles.
-- L’automatisation dans la CI et la conservation des résultats réels, avec les commandes, la couverture exercée et les limites.
+- Les scénarios métier encore marqués `it.todo`.
+- La conservation des résultats en CI.
 
 Le [guide Schemathesis](../../openapi/schemathesis/schemathesis.md) complète ces tests par des requêtes générées depuis OpenAPI.
-
-Réutiliser le même principe d’isolation avant tout test contractuel avec écriture sur le backend réel.

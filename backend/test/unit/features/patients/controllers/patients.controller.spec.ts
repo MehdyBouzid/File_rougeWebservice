@@ -1,10 +1,10 @@
 import { NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { AuthJwtGuard } from '../../../../../src/features/auth-jwt/guards/auth-jwt.guard';
 import { PatientsController } from '../../../../../src/features/patients/controllers/patients.controller';
 import type { ListPatientsQueryDto } from '../../../../../src/features/patients/dto/list-patients-query.dto';
 import { PatientDto } from '../../../../../src/features/patients/dto/patient-response.dto';
-import type { AuthenticatedCaregiverRequest } from '../../../../../src/features/patients/guards/patients-access.guard';
-import { PatientsAccessGuard } from '../../../../../src/features/patients/guards/patients-access.guard';
+import type { AuthenticatedCaregiverRequest } from '../../../../../src/features/auth-jwt/interfaces/authenticated-request.interface';
 import { PatientsService } from '../../../../../src/features/patients/services/patients.service';
 
 // Appels unitaires directs : ils vérifient la délégation, pas l’authentification.
@@ -25,11 +25,11 @@ describe('PatientsController', () => {
     jest.resetAllMocks();
     const moduleRef = await Test.createTestingModule({
       controllers: [PatientsController],
-      providers: [
-        { provide: PatientsService, useValue: service },
-        PatientsAccessGuard,
-      ],
-    }).compile();
+      providers: [{ provide: PatientsService, useValue: service }],
+    })
+      .overrideGuard(AuthJwtGuard)
+      .useValue({ canActivate: jest.fn().mockReturnValue(true) })
+      .compile();
     controller = moduleRef.get(PatientsController);
   });
 

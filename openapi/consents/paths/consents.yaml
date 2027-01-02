@@ -3,7 +3,7 @@ collection:
     tags:
       - Consentements
     operationId: listMyConsents
-    deprecated: true
+    deprecated: false
     summary: Consulter les consentements donnés par le patient connecté.
     description: Scope patient requis (403 sinon). Les consentements sont ceux du patient identifié par
       son authentification ; la collection ne contient jamais ceux d’un autre patient.
@@ -18,12 +18,14 @@ collection:
         $ref: ../../common/components/responses/responses.yaml#/Unauthorized
       "403":
         $ref: ../../common/components/responses/responses.yaml#/Forbidden
+      "500":
+        $ref: ../../common/components/responses/responses.yaml#/InternalServerError
 item:
   delete:
     tags:
       - Consentements
     operationId: withdrawConsent
-    deprecated: true
+    deprecated: false
     summary: Retirer un consentement précédemment donné pour mettre fin aux accès concernés.
     description: |
       Le retrait conserve le consentement, sa trace et l’historique des données ; il empêche les accès futurs concernés.
@@ -42,5 +44,7 @@ item:
         $ref: ../../common/components/responses/responses.yaml#/Forbidden
       "404":
         $ref: ../components/responses/responses.yaml#/withdrawConsent404
+      "500":
+        $ref: ../../common/components/responses/responses.yaml#/InternalServerError
     parameters:
       - $ref: ../components/parameters/parameters.yaml#/consentId

@@ -23,16 +23,19 @@ Ces parcours décrivent la cible. Consulter le [backend](../backend/README.md) p
 
 Chaque type de client possède des scopes distincts : montre pour l’ingestion, patient pour ses consentements, soignant pour les consultations et la gestion de ses patients.
 
-Un jeton porte exactement un scope parmi `montre`, `patient` et `soignant`, dans le claim `scope`.
+Toutes les routes du contrat exigent un JWT. La seule route publique est la sonde d’exploitation `GET /health/live`, hors contrat, sans donnée métier.
+
+Le claim `scope` du jeton est une chaîne égale exactement à `montre`, `patient` ou `soignant`. Une valeur multiple comme `montre patient` est refusée. Les claims `iss`, `aud`, `exp` et `sub` sont exigés présents, `sub` non vide.
 
 Après la vérification du jeton, l’API utilise le claim `sub` pour retrouver l’identité métier de l’appelant dans la table technique `identite_authentification`.
 
 Elle identifie ainsi un patient ou un soignant ; une montre est rattachée à un seul patient. L’association est relue à chaque requête : la supprimer coupe l’accès dès la requête suivante.
 
-- **`401` :** jeton absent ou invalide, ou `sub` sans association.
-- **`403` :** scope insuffisant pour l’opération, ou type d’identité incompatible avec le scope exigé.
+- **`401` :** jeton absent ou invalide, claim obligatoire manquant, claim `scope` absent, vide, multiple ou inconnu, ou `sub` sans association (même si le scope est insuffisant).
+- **`403` :** jeton bien formé dont le scope est insuffisant pour l’opération, ou dont le type d’identité est incompatible avec le scope.
+- **`500` :** erreur interne hors vérification du jeton, générique et sans `WWW-Authenticate`. Toute exception de la vérification du jeton, JWKS inaccessible compris, donne `401` ([détail](design.md#7-sécurité)). Le contrat déclare cette réponse `500` (composant `InternalServerError`) sur toutes les opérations protégées, en V1 et en V2.
 
-Les contrôles d’objet et de consentement viennent ensuite.
+Ordre des contrôles : jeton, association du `sub` en base, scope et type (`403`), puis contrôles d’objet et de consentement (`404`).
 
 La [conception](design.md#identité-dauthentification) détaille l’identité d’authentification ; l’[état du raccordement](../backend/README.md#routes-et-traitements-présents) est suivi dans le README backend.
 

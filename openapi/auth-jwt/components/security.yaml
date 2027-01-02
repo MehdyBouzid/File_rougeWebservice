@@ -3,11 +3,12 @@ bearerAuth:
   scheme: bearer
   bearerFormat: JWT
   description: |
-    Resource Server : toutes les routes exigent un JWT ; l’API n’en émet aucun.
-    Signature RS256 imposée côté serveur et vérifiée via JWKS ; claims exp, iss, aud (cette API) et sub contrôlés.
-    Un seul scope par jeton : montre, patient ou soignant.
+    Resource Server : toutes les routes du contrat exigent un JWT ; l’API n’en émet aucun. La seule route publique est la sonde d’exploitation GET /health/live, hors contrat, sans donnée métier.
+    Signature RS256 imposée côté serveur et vérifiée via JWKS ; claims iss, aud (cette API), exp et sub exigés présents, sub non vide.
+    Le claim scope est une chaîne égale à montre, patient ou soignant ; absent, vide, multiple ou inconnu, il rend le jeton invalide (401).
     L’identité métier est résolue en base à chaque requête à partir de sub.
+    Ordre des contrôles : jeton, association du sub, scope et type (403), puis objet et consentement (404).
     Le scope autorise une opération, pas l’accès à un objet : les contrôles d’objet et de consentement suivent.
-    Refus : 401 (authentification), 403 (scope ou type d’identité), 404 (objet inexistant ou hors périmètre).
+    Refus : 401 (authentification, y compris sub sans association), 403 (jeton bien formé dont le scope ou le type d’identité ne permet pas l’opération), 404 (objet inexistant ou hors périmètre).
     Les erreurs ne révèlent ni la cause du refus, ni le sub, ni l’existence d’une identité ou d’un objet.
     Fournisseur et flux OAuth à valider.

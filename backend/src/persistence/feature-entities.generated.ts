@@ -9,6 +9,7 @@ import { AlertRecipient as RegisteredEntity5 } from '../features/alerts/entities
 import { Alert as RegisteredEntity6 } from '../features/alerts/entities/alert.entity';
 import { Consent as RegisteredEntity7 } from '../features/consents/entities/consent.entity';
 import { Caregiver as RegisteredEntity8 } from '../features/caregivers/entities/caregiver.entity';
+import { AuthIdentity as RegisteredEntity9 } from '../features/auth-jwt/entities/auth-identity.entity';
 
 type EntityRegistration = NonNullable<
   Parameters<typeof TypeOrmModule.forFeature>[0]
@@ -19,7 +20,8 @@ type FeatureName =
   | 'thresholds'
   | 'alerts'
   | 'consents'
-  | 'caregivers';
+  | 'caregivers'
+  | 'auth-jwt';
 
 export const featureEntities: Record<FeatureName, EntityRegistration> = {
   patients: [RegisteredEntity0, RegisteredEntity1],
@@ -28,4 +30,5 @@ export const featureEntities: Record<FeatureName, EntityRegistration> = {
   alerts: [RegisteredEntity5, RegisteredEntity6],
   consents: [RegisteredEntity7],
   caregivers: [RegisteredEntity8],
+  'auth-jwt': [RegisteredEntity9],
 };

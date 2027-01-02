@@ -3,7 +3,7 @@ collection:
     tags:
       - Alertes
     operationId: listAlerts
-    deprecated: true
+    deprecated: false
     summary: Afficher les alertes des patients suivis, qu’elles soient actives ou déjà traitées.
     description: Scope soignant requis (403 sinon). La collection ne contient que les alertes
       accessibles au soignant connecté, quels que soient les filtres, car un filtre patientId sur un
@@ -23,6 +23,8 @@ collection:
         $ref: ../../common/components/responses/responses.yaml#/Unauthorized
       "403":
         $ref: ../../common/components/responses/responses.yaml#/Forbidden
+      "500":
+        $ref: ../../common/components/responses/responses.yaml#/InternalServerError
     parameters:
       - $ref: ../components/parameters/parameters.yaml#/patientFilter
       - $ref: ../components/parameters/parameters.yaml#/status
@@ -35,7 +37,7 @@ item:
     tags:
       - Alertes
     operationId: getAlert
-    deprecated: true
+    deprecated: false
     summary: Consulter les détails d’une alerte pour identifier le patient concerné et la mesure qui l’a
       déclenchée.
     description: Scope soignant requis (403 sinon). L’alerte doit exister, concerner un patient suivi
@@ -54,13 +56,15 @@ item:
         $ref: ../../common/components/responses/responses.yaml#/Forbidden
       "404":
         $ref: ../components/responses/responses.yaml#/AlertNotFound
+      "500":
+        $ref: ../../common/components/responses/responses.yaml#/InternalServerError
     parameters:
       - $ref: ../components/parameters/parameters.yaml#/alertId
   patch:
     tags:
       - Alertes
     operationId: acknowledgeAlert
-    deprecated: true
+    deprecated: false
     summary: Marquer une alerte comme traitée après sa prise en charge par le soignant.
     description: Seule la transition ACTIVE vers TRAITEE est prévue, sans réactivation. Les alertes
       traitées sont conservées dans l’historique. Scope soignant requis (403 sinon). L’alerte doit
@@ -84,6 +88,8 @@ item:
         $ref: ../components/responses/responses.yaml#/AlertNotFound
       "409":
         $ref: ../components/responses/responses.yaml#/acknowledgeAlert409
+      "500":
+        $ref: ../../common/components/responses/responses.yaml#/InternalServerError
     parameters:
       - $ref: ../components/parameters/parameters.yaml#/alertId
     requestBody:

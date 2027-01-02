@@ -3,7 +3,7 @@ collection:
     tags:
       - Seuils
     operationId: listPatientThresholds
-    deprecated: true
+    deprecated: false
     summary: Consulter les seuils configurés pour surveiller les mesures d’un patient.
     description: |
       Scope soignant requis (403 sinon).
@@ -21,13 +21,15 @@ collection:
         $ref: ../../common/components/responses/responses.yaml#/Forbidden
       "404":
         $ref: ../../common/components/responses/responses.yaml#/PatientNotFound
+      "500":
+        $ref: ../../common/components/responses/responses.yaml#/InternalServerError
     parameters:
       - $ref: ../../common/components/parameters/parameters.yaml#/patientId
   post:
     tags:
       - Seuils
     operationId: createPatientThreshold
-    deprecated: true
+    deprecated: false
     summary: Créer un seuil définissant les limites qui déclenchent des alertes pour les mesures d’un
       patient.
     description: |
@@ -52,6 +54,8 @@ collection:
         $ref: ../../common/components/responses/responses.yaml#/PatientNotFound
       "409":
         $ref: ../components/responses/responses.yaml#/createPatientThreshold409
+      "500":
+        $ref: ../../common/components/responses/responses.yaml#/InternalServerError
     parameters:
       - $ref: ../../common/components/parameters/parameters.yaml#/patientId
     requestBody:
@@ -68,7 +72,7 @@ item:
     tags:
       - Seuils
     operationId: getPatientThreshold
-    deprecated: true
+    deprecated: false
     summary: Consulter un seuil d’un patient et obtenir son ETag pour une modification conditionnelle.
     description: |
       Scope soignant requis (403 sinon).
@@ -90,6 +94,8 @@ item:
         $ref: ../../common/components/responses/responses.yaml#/Forbidden
       "404":
         $ref: ../components/responses/responses.yaml#/ThresholdNotFound
+      "500":
+        $ref: ../../common/components/responses/responses.yaml#/InternalServerError
     parameters:
       - $ref: ../../common/components/parameters/parameters.yaml#/patientId
       - $ref: ../components/parameters/parameters.yaml#/seuilId
@@ -98,7 +104,7 @@ item:
     tags:
       - Seuils
     operationId: updatePatientThreshold
-    deprecated: true
+    deprecated: false
     summary: Adapter les valeurs d’un seuil ou l’activer ou le désactiver pour ajuster la surveillance
       du patient.
     description: |
@@ -130,6 +136,8 @@ item:
         $ref: ../../cache/components/responses/responses.yaml#/PreconditionFailed
       "428":
         $ref: ../../cache/components/responses/responses.yaml#/PreconditionRequired
+      "500":
+        $ref: ../../common/components/responses/responses.yaml#/InternalServerError
     parameters:
       - $ref: ../../common/components/parameters/parameters.yaml#/patientId
       - $ref: ../components/parameters/parameters.yaml#/seuilId

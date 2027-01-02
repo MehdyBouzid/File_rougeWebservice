@@ -9,14 +9,14 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { ConsentListDto } from '../dto/consent-response.dto';
-import {
-  type AuthenticatedPatientRequest,
-  ConsentsAccessGuard,
-} from '../guards/consents-access.guard';
+import { RequiredScope } from '../../auth-jwt/decorators/required-scope.decorator';
+import { AuthJwtGuard } from '../../auth-jwt/guards/auth-jwt.guard';
+import type { AuthenticatedPatientRequest } from '../../auth-jwt/interfaces/authenticated-request.interface';
 import { ConsentsService } from '../services/consents.service';
 
 @Controller('patients/me/consents')
-@UseGuards(ConsentsAccessGuard)
+@UseGuards(AuthJwtGuard)
+@RequiredScope('patient')
 export class ConsentsController {
   constructor(private readonly consentsService: ConsentsService) {}
 

@@ -6,8 +6,11 @@ services:
       context: .
       dockerfile: backend/Dockerfile
     environment:
-      NODE_ENV: production
+      NODE_ENV: ${NODE_ENV:-production}
       PORT: 3000
+      AUTH_JWT_ISSUER: ${AUTH_JWT_ISSUER:?}
+      AUTH_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:?}
+      AUTH_JWT_JWKS_URL: ${AUTH_JWT_JWKS_URL:?}
       DB_HOST: postgres
       DB_PORT: 5432
       DB_NAME: ${DB_NAME:-veillo}
@@ -32,7 +35,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 5s
       timeout: 3s
       retries: 12
